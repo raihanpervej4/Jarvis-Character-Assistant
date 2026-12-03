@@ -148,14 +148,18 @@ class InstagramVoiceController(
             "check_latest_comments", "check_comments", "comments" -> checkLatestCommentsWithFallback()
             "reply_all_comments", "reply_comments" -> handleReplyAllComments(confirmed, customText, langTag)
             "write_caption", "caption" -> generateInstagramCaption(captionTopic.ifBlank { userSpeechHint }, langTag)
-            "upload_photo", "post_photo" -> handlePublishMedia(isVideo = false, mediaUrl = mediaUrl, caption = customText.ifBlank { captionTopic }, confirmed = confirmed, langTag = langTag)
-            "post_video", "upload_video", "post_reel" -> handlePublishMedia(isVideo = true, mediaUrl = mediaUrl, caption = customText.ifBlank { captionTopic }, confirmed = confirmed, langTag = langTag)
+            "upload_photo", "post_photo" -> handlePublishMedia(isVideo = false, mediaUrl = mediaUrl, caption = customText.ifBlank { captionTopic }, confirmed = confirmed, langHint = langTag)
+            "post_video", "upload_video", "post_reel" -> handlePublishMedia(isVideo = true, mediaUrl = mediaUrl, caption = customText.ifBlank { captionTopic }, confirmed = confirmed, langHint = langTag)
             else -> InstagramActionResult(false, "Unknown Instagram action '$action'. Tell me what you want to do on Instagram.")
         }
     }
 
+    private fun launchInstagramPackage(): Boolean {
+        return phoneControlManager.openApp("Instagram").startsWith("Opening", ignoreCase = true)
+    }
+
     private fun openInstagramApp(): InstagramActionResult {
-        val opened = phoneControlManager.openAppByName("Instagram")
+        val opened = launchInstagramPackage()
         return if (opened) {
             InstagramActionResult(true, "Instagram opened successfully.")
         } else {
@@ -460,7 +464,7 @@ class InstagramVoiceController(
     private suspend fun tryAccessibilityProfileInspect(apiError: String): InstagramActionResult {
         val service = JarvisAccessibilityService.instance
             ?: return InstagramActionResult(false, "Instagram API failed ($apiError) and Accessibility Service is disabled.")
-        if (!phoneControlManager.openAppByName("Instagram")) {
+        if (!launchInstagramPackage()) {
             return InstagramActionResult(false, "Instagram API failed ($apiError) and could not open Instagram app.")
         }
         val orchestrator = VisualTaskOrchestrator.getInstance()
@@ -475,13 +479,13 @@ class InstagramVoiceController(
     private suspend fun tryAccessibilityDmInspect(apiError: String): InstagramActionResult {
         val service = JarvisAccessibilityService.instance
             ?: return InstagramActionResult(false, "Instagram Messaging API failed ($apiError) and Accessibility Service is not enabled.")
-        if (!phoneControlManager.openAppByName("Instagram")) {
+        if (!launchInstagramPackage()) {
             return InstagramActionResult(false, "Instagram API failed ($apiError) and Instagram app could not open.")
         }
         val orchestrator = VisualTaskOrchestrator.getInstance()
         orchestrator.inspectScreen(waitForContent = true)
         // Best-effort tap on Messenger/Direct button
-        val tapRes = orchestrator.clickByTarget("Messages")
+        val tapRes = orchestrator.handleClick(targetName = "Messages")
         val screen = if (tapRes.success) orchestrator.inspectScreen(waitForContent = true) else tapRes.currentStateSummary
         return InstagramActionResult(
             success = tapRes.success,
@@ -497,7 +501,7 @@ class InstagramVoiceController(
     private suspend fun tryAccessibilityCommentsInspect(apiError: String): InstagramActionResult {
         val service = JarvisAccessibilityService.instance
             ?: return InstagramActionResult(false, "Instagram Comments API failed ($apiError) and Accessibility Service is not enabled.")
-        if (!phoneControlManager.openAppByName("Instagram")) {
+        if (!launchInstagramPackage()) {
             return InstagramActionResult(false, "Instagram API failed ($apiError) and could not open Instagram app.")
         }
         val summary = VisualTaskOrchestrator.getInstance().inspectScreen(waitForContent = true)
@@ -518,12 +522,12 @@ class InstagramVoiceController(
                 success = false,
                 message = "Cannot post directly ($apiReason), and Android Accessibility Service is disabled. Enable Accessibility Service to automate Instagram UI."
             )
-        if (!phoneControlManager.openAppByName("Instagram")) {
+        if (!launchInstagramPackage()) {
             return InstagramActionResult(false, "Could not launch Instagram app for Accessibility upload.")
         }
         val orchestrator = VisualTaskOrchestrator.getInstance()
         val initialScreen = orchestrator.inspectScreen(waitForContent = true)
-        val createClick = orchestrator.clickByTarget("Create")
+        val createClick = orchestrator.handleClick(targetName = "Create")
         val afterCreateScreen = if (createClick.success) {
             orchestrator.inspectScreen(waitForContent = true)
         } else {

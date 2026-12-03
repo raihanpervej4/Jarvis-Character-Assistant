@@ -141,6 +141,21 @@ class SettingsFragment : Fragment() {
             binding.tvWhatsAppAutomationBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
             binding.tvWhatsAppAutomationSubtitle.text = "OFF • AI Auto-Reply, Contact Rules & Voice Alerts"
         }
+
+        // Smart Companion status
+        val compMgr = JarvisApp.instance.proactiveCompanionManager
+        val compCfg = compMgr.settings.readConfig()
+        if (compCfg.autoSpeakingEnabled) {
+            binding.tvSmartCompanionBadge.text = if (compMgr.settings.isWithinQuietHours()) "QUIET" else "ON"
+            binding.tvSmartCompanionBadge.setTextColor(Color.parseColor("#10B981"))
+            binding.tvSmartCompanionBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            binding.tvSmartCompanionSubtitle.text = "Active (${compCfg.companionLanguage}) • Greetings, Battery & Reminders"
+        } else {
+            binding.tvSmartCompanionBadge.text = "OFF"
+            binding.tvSmartCompanionBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+            binding.tvSmartCompanionBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvSmartCompanionSubtitle.text = "OFF • Auto Speaking paused"
+        }
     }
 
     private fun setupClickListeners() {
@@ -176,6 +191,10 @@ class SettingsFragment : Fragment() {
         // Automation Section
         binding.rowWhatsAppAutomation.setOnClickListener {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.whatsapp.WhatsAppAutomationActivity::class.java))
+        }
+
+        binding.rowSmartCompanion.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.companion.SmartCompanionActivity::class.java))
         }
 
         // Section 2: System & Intelligence Data

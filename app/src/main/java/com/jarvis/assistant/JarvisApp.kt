@@ -11,6 +11,7 @@ import com.jarvis.assistant.automation.phone.PhoneControlManager
 import com.jarvis.assistant.automation.whatsapp.WhatsAppAssistant
 import com.jarvis.assistant.automation.whatsapp.WhatsAppAutomationManager
 import com.jarvis.assistant.automation.youtube.YouTubeAutomationManager
+import com.jarvis.assistant.companion.ProactiveCompanionManager
 import com.jarvis.assistant.data.memory.MemoryDatabase
 import com.jarvis.assistant.data.memory.MemoryManager
 import com.jarvis.assistant.data.memory.MemoryRepository
@@ -67,6 +68,9 @@ class JarvisApp : Application() {
     lateinit var batteryVoiceMonitor: BatteryVoiceMonitor
         private set
 
+    lateinit var proactiveCompanionManager: ProactiveCompanionManager
+        private set
+
     lateinit var commandExecutor: CommandExecutor
         private set
 
@@ -90,8 +94,10 @@ class JarvisApp : Application() {
         whatsAppAssistant = WhatsAppAssistant(this, contactResolver)
         whatsAppAutomationManager = WhatsAppAutomationManager(this, preferences)
         instagramVoiceController = InstagramVoiceController(this, preferences, phoneControlManager)
-        batteryVoiceMonitor = BatteryVoiceMonitor(this)
+        proactiveCompanionManager = ProactiveCompanionManager(this)
+        batteryVoiceMonitor = BatteryVoiceMonitor(this, proactiveCompanionManager.settings)
         batteryVoiceMonitor.start()
+        proactiveCompanionManager.syncBackgroundExecution()
 
         // Command Engine
         commandExecutor = CommandExecutor(
@@ -110,7 +116,11 @@ class JarvisApp : Application() {
             }
             override fun onActivityStarted(activity: android.app.Activity) {
                 startedActivities++
-                if (startedActivities == 1) _isAppForeground.value = true
+                if (startedActivities == 1) {
+                    _isAppForeground.value = true
+                    proactiveCompanionManager.announceStartupWelcomeIfAppropriate()
+                    proactiveCompanionManager.syncBackgroundExecution()
+                }
             }
             override fun onActivityResumed(activity: android.app.Activity) {
                 currentResumedActivity = activity
