@@ -128,6 +128,7 @@ class PermissionActivity : AppCompatActivity() {
         updateExtraPermission("bluetooth", Build.VERSION.SDK_INT < Build.VERSION_CODES.S || hasPermission(Manifest.permission.BLUETOOTH_CONNECT))
         updateExtraPermission("battery", PermissionHelper.hasBatteryOptimizationPermission(this))
         updateExtraPermission("brightness", PermissionHelper.hasWriteSettingsPermission(this))
+        updateExtraPermission("notif_listener", PermissionHelper.isNotificationListenerEnabled(this))
 
         if (hasMic && hasLoc && hasNotif && hasA11y) {
             binding.btnGrantAll.text = "ALL ESSENTIAL PERMISSIONS GRANTED ✓"
@@ -244,6 +245,9 @@ class PermissionActivity : AppCompatActivity() {
         }
         card("brightness", "Modify system settings", "Optional: lets JARVIS adjust screen brightness when you ask.", com.jarvis.assistant.R.drawable.ic_settings_palette) {
             PermissionHelper.requestWriteSettings(this)
+        }
+        card("notif_listener", "Notification access (WhatsApp Auto-Reply)", "Allows JARVIS to monitor incoming WhatsApp notifications and send automatic inline replies.", com.jarvis.assistant.R.drawable.ic_nav_bell) {
+            PermissionHelper.openNotificationListenerSettings(this)
         }
         val note = TextView(this).apply {
             text = "Screen sharing uses Android’s one-time screen-capture confirmation when you start sharing. Internet, network, notifications, and foreground-service access are managed by Android."

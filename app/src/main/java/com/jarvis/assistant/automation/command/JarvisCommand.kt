@@ -31,4 +31,5 @@ sealed class JarvisCommand {
     data class OpenOwnerSocial(
         val platform: com.jarvis.assistant.automation.social.OwnerSocialLinks.SocialPlatform
     ) : JarvisCommand()
+    data class SetWhatsAppAutomation(val enabled: Boolean) : JarvisCommand()
 }

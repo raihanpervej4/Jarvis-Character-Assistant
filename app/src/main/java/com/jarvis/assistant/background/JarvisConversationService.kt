@@ -1841,6 +1841,26 @@ class JarvisConversationService : Service() {
                         }
                     }
 
+                    "set_whatsapp_automation" -> {
+                        val enabled = args.optBoolean("enabled", true)
+                        val manager = app.whatsAppAutomationManager
+                        manager.setAutomationEnabled(enabled, enableAutoReply = enabled)
+                        if (args.has("voice_announcement")) {
+                            manager.settings.isVoiceAnnouncementEnabled = args.optBoolean("voice_announcement", false)
+                        }
+                        val notifAccess = PermissionHelper.isNotificationListenerEnabled(this@JarvisConversationService)
+                        result.put("success", true)
+                        result.put("notification_access_granted", notifAccess)
+                        result.put(
+                            "message",
+                            when {
+                                !enabled -> "WhatsApp Auto-Reply Automation turned OFF."
+                                notifAccess -> "WhatsApp Auto-Reply Automation turned ON."
+                                else -> "WhatsApp Auto-Reply Automation turned ON, but Android Notification Access is not enabled yet. Tell the user to grant Notification Access in Settings -> Automation -> WhatsApp Automation."
+                            }
+                        )
+                    }
+
                     "open_website" -> {
                         val targetUrls = mutableListOf<String>()
                         val jsonUrls = args.optJSONArray("urls")

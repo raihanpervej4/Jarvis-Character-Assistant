@@ -291,6 +291,26 @@ class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 2c. set_whatsapp_automation
+                        put(JSONObject().apply {
+                            put("name", "set_whatsapp_automation")
+                            put("description", "Turns JARVIS WhatsApp Auto-Reply Automation ON or OFF when the user asks via voice (e.g. 'turn on WhatsApp auto reply', 'enable WhatsApp automation', 'turn off WhatsApp auto reply').")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("enabled", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "true to enable WhatsApp auto-reply automation, false to disable it.")
+                                    })
+                                    put("voice_announcement", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "Optional: true/false to also toggle voice announcements.")
+                                    })
+                                })
+                                put("required", JSONArray().put("enabled"))
+                            })
+                        })
+
                         // 3. search_in_chrome
                         put(JSONObject().apply {
                             put("name", "search_in_chrome")

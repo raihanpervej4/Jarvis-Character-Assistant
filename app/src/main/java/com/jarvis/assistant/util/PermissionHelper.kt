@@ -160,5 +160,30 @@ object PermissionHelper {
             context.startActivity(intent)
         } catch (_: Exception) {}
     }
+
+    fun isNotificationListenerEnabled(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            "enabled_notification_listeners"
+        ) ?: return false
+        val pkgName = context.packageName
+        return enabled.split(":").any { component ->
+            component.startsWith("$pkgName/") || component.contains(
+                "com.jarvis.assistant.automation.whatsapp.JarvisNotificationService",
+                ignoreCase = true
+            )
+        }
+    }
+
+    fun openNotificationListenerSettings(context: Context) {
+        try {
+            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            openAppSettings(context)
+        }
+    }
 }
 

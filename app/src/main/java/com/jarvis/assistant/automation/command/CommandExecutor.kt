@@ -67,6 +67,19 @@ class CommandExecutor(
             is JarvisCommand.WhatsAppMessage -> whatsappAssistant.sendMessageDirectly(command.contact, command.message)
             is JarvisCommand.WhatsAppCall -> whatsappAssistant.makeCall(command.contact, command.video)
             is JarvisCommand.WhatsAppDeleteMessage -> whatsappAssistant.deleteLastMessage(command.contact, command.forEveryone)
+            is JarvisCommand.SetWhatsAppAutomation -> {
+                val manager = com.jarvis.assistant.JarvisApp.instance.whatsAppAutomationManager
+                manager.setAutomationEnabled(command.enabled, enableAutoReply = command.enabled)
+                if (command.enabled) {
+                    if (com.jarvis.assistant.util.PermissionHelper.isNotificationListenerEnabled(com.jarvis.assistant.JarvisApp.instance)) {
+                        "WhatsApp Auto-Reply Automation is now enabled."
+                    } else {
+                        "WhatsApp Auto-Reply Automation enabled. Please grant Notification Access in Settings to receive WhatsApp messages."
+                    }
+                } else {
+                    "WhatsApp Auto-Reply Automation is now disabled."
+                }
+            }
             is JarvisCommand.ConfirmAction -> {
                 if (command.confirmed) {
                     whatsappAssistant.confirmAndSend()

@@ -120,6 +120,27 @@ class SettingsFragment : Fragment() {
             "custom" -> "Custom (${preferences.customThemeColor})"
             else -> "Light Theme"
         }
+
+        // WhatsApp Automation status
+        val waMgr = JarvisApp.instance.whatsAppAutomationManager
+        val waEnabled = waMgr.settings.isWhatsAppAutomationEnabled
+        val autoReplyEnabled = waMgr.settings.isAutomaticReplyEnabled
+        val listenerGranted = com.jarvis.assistant.util.PermissionHelper.isNotificationListenerEnabled(requireContext())
+        if (waEnabled) {
+            binding.tvWhatsAppAutomationBadge.text = if (listenerGranted) "ON" else "SETUP"
+            binding.tvWhatsAppAutomationBadge.setTextColor(Color.parseColor("#10B981"))
+            binding.tvWhatsAppAutomationBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            binding.tvWhatsAppAutomationSubtitle.text = when {
+                !listenerGranted -> "Enabled • Tap to grant Notification Access"
+                autoReplyEnabled -> "Active • AI Auto-Reply & Listener Running"
+                else -> "Monitoring Only • Automatic Reply is OFF"
+            }
+        } else {
+            binding.tvWhatsAppAutomationBadge.text = "OFF"
+            binding.tvWhatsAppAutomationBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+            binding.tvWhatsAppAutomationBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvWhatsAppAutomationSubtitle.text = "OFF • AI Auto-Reply, Contact Rules & Voice Alerts"
+        }
     }
 
     private fun setupClickListeners() {
@@ -150,6 +171,11 @@ class SettingsFragment : Fragment() {
             preferences.isSilentExecutionMode = isChecked
             val msg = if (isChecked) "Silent Execution Mode Enabled" else "Silent Execution Mode Disabled"
             Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
+        }
+
+        // Automation Section
+        binding.rowWhatsAppAutomation.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.whatsapp.WhatsAppAutomationActivity::class.java))
         }
 
         // Section 2: System & Intelligence Data

@@ -124,6 +124,9 @@ dependencies {
     // Security Crypto for EncryptedSharedPreferences
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
+    // WorkManager for deferrable WhatsApp housekeeping tasks
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     testImplementation("junit:junit:4.13.2")
 }
 

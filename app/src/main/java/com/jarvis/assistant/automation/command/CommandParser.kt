@@ -108,6 +108,19 @@ object CommandParser {
             )
         }
 
+        // 3e. WhatsApp Auto-Reply Automation ON/OFF toggle via Voice Command
+        val waAutoKeywords = "(?:whatsapp\\s+(?:auto\\s*reply|automation|auto\\s*responder)|auto\\s*reply\\s+(?:for\\s+|on\\s+)?whatsapp)"
+        if (clean.matches(Regex("$prefix(?:turn\\s+on|enable|activate|start|switch\\s+on|open)\\s+$waAutoKeywords$")) ||
+            clean.matches(Regex("$prefix$waAutoKeywords\\s+(?:on|enable|chalu|shuru|on\\s+karo|chalu\\s+karo|on\\s+koro|koro)$"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.SetWhatsAppAutomation(true), 0.96f, "WA_AUTOMATION_ON")
+        }
+        if (clean.matches(Regex("$prefix(?:turn\\s+off|disable|deactivate|stop|switch\\s+off|close)\\s+$waAutoKeywords$")) ||
+            clean.matches(Regex("$prefix$waAutoKeywords\\s+(?:off|disable|band|bondho|band\\s+karo|off\\s+karo|bondho\\s+koro)$"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.SetWhatsAppAutomation(false), 0.96f, "WA_AUTOMATION_OFF")
+        }
+
         // 4. Brightness Controls (Strict Anchoring)
         val levelWords = "(\\d{1,3}|zero|mute|min|minimum|lowest|silence|nil|off|ten|twenty|twenty five|quarter|thirty|forty|fifty|half|sixty|seventy|seventy five|eighty|ninety|hundred|full|max|maximum|highest)"
         val brightnessPattern = Regex("$prefix(?:set|make|turn|put|bring)?\\s*(?:the\\s+)?(?:screen\\s+)?brightness\\s*(?:to|at|is|=)?\\s*$levelWords\\s*%?$")
