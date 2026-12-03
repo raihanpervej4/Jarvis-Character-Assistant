@@ -311,6 +311,38 @@ class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 2d. instagram_automation
+                        put(JSONObject().apply {
+                            put("name", "instagram_automation")
+                            put("description", "Executes voice-controlled Instagram automation using official Instagram APIs (with Accessibility fallback) for Bengali, Hindi, and English commands. Use for opening Instagram, checking DMs, replying to all DMs (ask confirmation first), uploading a photo/video (ask confirmation first), writing captions, checking latest post comments, replying to comments (ask confirmation first), telling follower count, or stopping/enabling Instagram automation.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Exact action: open_instagram, check_messages, reply_all_messages, upload_photo, post_video, write_caption, check_latest_comments, reply_all_comments, get_follower_count, enable_automation, disable_automation, confirm_pending, cancel_pending, set_token_from_clipboard.")
+                                    })
+                                    put("caption_topic", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Topic or mood when writing a caption or posting media.")
+                                    })
+                                    put("custom_text", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional custom reply text or caption specified by the user.")
+                                    })
+                                    put("media_url", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional public HTTPS URL of photo/video if provided.")
+                                    })
+                                    put("confirmed", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "Must be false on initial request for sending messages/replies or posting media; set true ONLY after user confirms.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
+                            })
+                        })
+
                         // 3. search_in_chrome
                         put(JSONObject().apply {
                             put("name", "search_in_chrome")

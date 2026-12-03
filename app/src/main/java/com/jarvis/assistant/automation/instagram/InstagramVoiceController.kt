@@ -1,0 +1,668 @@
+package com.jarvis.assistant.automation.instagram
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.util.Log
+import com.jarvis.assistant.automation.accessibility.JarvisAccessibilityService
+import com.jarvis.assistant.automation.phone.PhoneControlManager
+import com.jarvis.assistant.automation.whatsapp.WhatsAppSafetyFilter
+import com.jarvis.assistant.data.preferences.AppPreferences
+import com.jarvis.assistant.vision.VisualTaskOrchestrator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+data class InstagramActionResult(
+    val success: Boolean,
+    val message: String,
+    val requiresConfirmation: Boolean = false,
+    val generatedText: String = "",
+    val fallbackUsed: Boolean = false
+)
+
+sealed class PendingInstagramConfirmation {
+    data class ReplyAllDms(
+        val drafts: List<Pair<InstagramDmMessage, String>>
+    ) : PendingInstagramConfirmation()
+
+    data class ReplyAllComments(
+        val postId: String,
+        val drafts: List<Pair<InstagramCommentItem, String>>
+    ) : PendingInstagramConfirmation()
+
+    data class PublishMedia(
+        val isVideo: Boolean,
+        val mediaUrl: String,
+        val caption: String
+    ) : PendingInstagramConfirmation()
+}
+
+/**
+ * Voice-first hybrid controller for JARVIS Instagram Automation:
+ * Uses Official Instagram Graph API + Gemini AI (caption/reply generation & intent understanding),
+ * gates sending/posting on explicit voice confirmation, and falls back to Android Accessibility
+ * automation when API execution is unavailable or local gallery posting is requested.
+ */
+class InstagramVoiceController(
+    private val context: Context,
+    private val preferences: AppPreferences,
+    private val phoneControlManager: PhoneControlManager
+) {
+    private val appContext = context.applicationContext
+    val apiClient = InstagramGraphApiClient(preferences)
+
+    private val geminiClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .build()
+
+    @Volatile
+    private var pendingConfirmation: PendingInstagramConfirmation? = null
+
+    @Volatile
+    private var lastGeneratedCaption: String = ""
+
+    fun hasPendingConfirmation(): Boolean = pendingConfirmation != null
+
+    fun clearPendingConfirmation() {
+        pendingConfirmation = null
+    }
+
+    suspend fun handleAction(
+        action: String,
+        captionTopic: String = "",
+        customText: String = "",
+        mediaUrl: String = "",
+        confirmed: Boolean = false,
+        userSpeechHint: String = ""
+    ): InstagramActionResult {
+        val normAction = action.trim().lowercase(Locale.ROOT)
+        val langTag = detectReplyLanguageHint("$userSpeechHint $captionTopic $customText")
+
+        // Handle enable / disable regardless of current state
+        when (normAction) {
+            "disable_automation", "stop_automation", "off" -> {
+                preferences.isInstagramAutomationEnabled = false
+                pendingConfirmation = null
+                return InstagramActionResult(
+                    success = true,
+                    message = "Instagram automation has been turned off. Say 'Instagram automation chalu koro' whenever you want to re-enable it."
+                )
+            }
+            "enable_automation", "start_automation", "on" -> {
+                preferences.isInstagramAutomationEnabled = true
+                return InstagramActionResult(
+                    success = true,
+                    message = "Instagram automation is now active."
+                )
+            }
+            "set_token_from_clipboard" -> {
+                val clip = readClipboardText()
+                if (clip.startsWith("EAA") || clip.startsWith("IG")) {
+                    preferences.instagramAccessToken = clip
+                    preferences.instagramUserId = ""
+                    return when (val acct = apiClient.resolveAccount(forceRefresh = true)) {
+                        is InstagramApiResult.Success -> InstagramActionResult(
+                            true,
+                            "Instagram token updated securely and connected to @${acct.data.username} (${acct.data.followersCount} followers)."
+                        )
+                        is InstagramApiResult.Error -> InstagramActionResult(
+                            false,
+                            "Token saved, but verification failed: ${acct.message}"
+                        )
+                    }
+                }
+                return InstagramActionResult(false, "Clipboard does not contain a valid Meta/Instagram access token.")
+            }
+            "confirm_pending" -> return executePendingConfirmation(langTag)
+            "cancel_pending" -> {
+                val had = pendingConfirmation != null
+                pendingConfirmation = null
+                return InstagramActionResult(
+                    success = true,
+                    message = if (had) "Cancelled the pending Instagram action." else "There was no pending Instagram action to cancel."
+                )
+            }
+        }
+
+        if (!preferences.isInstagramAutomationEnabled && normAction != "open_instagram") {
+            return InstagramActionResult(
+                success = false,
+                message = "Instagram automation is currently turned off. Say 'Jarvis, Instagram automation chalu koro' to turn it back on."
+            )
+        }
+
+        return when (normAction) {
+            "open_instagram", "open" -> openInstagramApp()
+            "get_follower_count", "follower_count", "followers" -> fetchFollowerCount()
+            "check_messages", "check_dm", "messages" -> checkMessagesWithFallback()
+            "reply_all_messages", "reply_messages" -> handleReplyAllMessages(confirmed, customText, langTag)
+            "check_latest_comments", "check_comments", "comments" -> checkLatestCommentsWithFallback()
+            "reply_all_comments", "reply_comments" -> handleReplyAllComments(confirmed, customText, langTag)
+            "write_caption", "caption" -> generateInstagramCaption(captionTopic.ifBlank { userSpeechHint }, langTag)
+            "upload_photo", "post_photo" -> handlePublishMedia(isVideo = false, mediaUrl = mediaUrl, caption = customText.ifBlank { captionTopic }, confirmed = confirmed, langTag = langTag)
+            "post_video", "upload_video", "post_reel" -> handlePublishMedia(isVideo = true, mediaUrl = mediaUrl, caption = customText.ifBlank { captionTopic }, confirmed = confirmed, langTag = langTag)
+            else -> InstagramActionResult(false, "Unknown Instagram action '$action'. Tell me what you want to do on Instagram.")
+        }
+    }
+
+    private fun openInstagramApp(): InstagramActionResult {
+        val opened = phoneControlManager.openAppByName("Instagram")
+        return if (opened) {
+            InstagramActionResult(true, "Instagram opened successfully.")
+        } else {
+            InstagramActionResult(false, "Could not open Instagram app on this device.")
+        }
+    }
+
+    private suspend fun fetchFollowerCount(): InstagramActionResult {
+        return when (val res = apiClient.getFollowerCount()) {
+            is InstagramApiResult.Success -> {
+                val a = res.data
+                InstagramActionResult(
+                    success = true,
+                    message = "Official Instagram API result for @${a.username}: ${a.followersCount} followers and ${a.mediaCount} posts."
+                )
+            }
+            is InstagramApiResult.Error -> {
+                val fallback = tryAccessibilityProfileInspect(res.message)
+                fallback
+            }
+        }
+    }
+
+    private suspend fun checkMessagesWithFallback(): InstagramActionResult {
+        return when (val res = apiClient.getRecentMessages()) {
+            is InstagramApiResult.Success -> {
+                val threads = res.data
+                if (threads.isEmpty()) {
+                    InstagramActionResult(true, "There are no recent Instagram direct messages.")
+                } else {
+                    val incoming = threads.filter { !it.latestFromOwner }
+                    val summary = threads.take(5).joinToString(" | ") { dm ->
+                        val tag = if (dm.latestFromOwner) "(Already replied)" else "(Needs reply)"
+                        "@${dm.senderUsername} $tag: \"${dm.latestIncomingText}\""
+                    }
+                    InstagramActionResult(
+                        success = true,
+                        message = "Found ${threads.size} recent Instagram DM threads (${incoming.size} awaiting reply): $summary"
+                    )
+                }
+            }
+            is InstagramApiResult.Error -> tryAccessibilityDmInspect(res.message)
+        }
+    }
+
+    private suspend fun handleReplyAllMessages(
+        confirmed: Boolean,
+        customReplyOverride: String,
+        langHint: String
+    ): InstagramActionResult {
+        if (confirmed && pendingConfirmation is PendingInstagramConfirmation.ReplyAllDms) {
+            return executePendingConfirmation(langHint)
+        }
+
+        return when (val res = apiClient.getRecentMessages()) {
+            is InstagramApiResult.Success -> {
+                val awaiting = res.data.filter { !it.latestFromOwner && it.latestIncomingText.isNotBlank() }
+                if (awaiting.isEmpty()) {
+                    pendingConfirmation = null
+                    return InstagramActionResult(
+                        success = true,
+                        message = "All recent Instagram messages have already been answered — there are no unanswered incoming DMs."
+                    )
+                }
+
+                val drafts = awaiting.take(5).map { dm ->
+                    val reply = if (customReplyOverride.isNotBlank()) {
+                        customReplyOverride.trim()
+                    } else {
+                        generateReplyWithGemini(
+                            kind = "Instagram direct message",
+                            sender = "@${dm.senderUsername}",
+                            incoming = dm.latestIncomingText,
+                            fallbackLangHint = langHint
+                        )
+                    }
+                    dm to reply
+                }
+
+                if (confirmed) {
+                    return sendDmDrafts(drafts)
+                }
+
+                pendingConfirmation = PendingInstagramConfirmation.ReplyAllDms(drafts)
+                val preview = drafts.joinToString("; ") { (dm, rep) -> "@${dm.senderUsername} -> \"$rep\"" }
+                InstagramActionResult(
+                    success = true,
+                    requiresConfirmation = true,
+                    message = "Prepared ${drafts.size} DM reply draft(s): $preview. Ask the user for confirmation before calling with confirmed=true (or let them say Yes/Haan/Pathiye dao)."
+                )
+            }
+            is InstagramApiResult.Error -> {
+                if (!confirmed) {
+                    InstagramActionResult(
+                        success = false,
+                        requiresConfirmation = true,
+                        message = "Official Instagram Messaging API failed (${res.message}). Ask if the user wants to open Instagram Direct Messages with Accessibility to inspect and reply on screen."
+                    )
+                } else {
+                    tryAccessibilityDmInspect(res.message)
+                }
+            }
+        }
+    }
+
+    private suspend fun checkLatestCommentsWithFallback(): InstagramActionResult {
+        return when (val res = apiClient.getLatestPostWithComments()) {
+            is InstagramApiResult.Success -> {
+                val post = res.data
+                val captionPreview = post.caption.replace("\n", " ").take(80)
+                if (post.comments.isEmpty()) {
+                    InstagramActionResult(
+                        success = true,
+                        message = "Latest post (${post.mediaType}, caption: \"$captionPreview\") currently has ${post.commentsCount} comments."
+                    )
+                } else {
+                    val commentsText = post.comments.take(6).joinToString(" | ") { c ->
+                        val status = if (c.alreadyRepliedByOwner) "[Replied]" else "[Unreplied]"
+                        "@${c.username} $status: \"${c.text}\""
+                    }
+                    InstagramActionResult(
+                        success = true,
+                        message = "Latest post (${post.mediaType}) has ${post.commentsCount} comment(s): $commentsText"
+                    )
+                }
+            }
+            is InstagramApiResult.Error -> tryAccessibilityCommentsInspect(res.message)
+        }
+    }
+
+    private suspend fun handleReplyAllComments(
+        confirmed: Boolean,
+        customReplyOverride: String,
+        langHint: String
+    ): InstagramActionResult {
+        if (confirmed && pendingConfirmation is PendingInstagramConfirmation.ReplyAllComments) {
+            return executePendingConfirmation(langHint)
+        }
+
+        return when (val res = apiClient.getLatestPostWithComments()) {
+            is InstagramApiResult.Success -> {
+                val post = res.data
+                val pending = post.comments.filter { !it.alreadyRepliedByOwner && it.text.isNotBlank() }
+                if (pending.isEmpty()) {
+                    pendingConfirmation = null
+                    return InstagramActionResult(
+                        success = true,
+                        message = "All comments on your latest Instagram post have already been replied to (total comments: ${post.commentsCount})."
+                    )
+                }
+
+                val drafts = pending.take(6).map { comment ->
+                    val reply = if (customReplyOverride.isNotBlank()) {
+                        customReplyOverride.trim()
+                    } else {
+                        generateReplyWithGemini(
+                            kind = "Instagram post comment",
+                            sender = "@${comment.username}",
+                            incoming = comment.text,
+                            fallbackLangHint = langHint
+                        )
+                    }
+                    comment to reply
+                }
+
+                if (confirmed) {
+                    return sendCommentDrafts(drafts)
+                }
+
+                pendingConfirmation = PendingInstagramConfirmation.ReplyAllComments(post.mediaId, drafts)
+                val preview = drafts.joinToString("; ") { (c, rep) -> "@${c.username} (\"${c.text}\") -> \"$rep\"" }
+                InstagramActionResult(
+                    success = true,
+                    requiresConfirmation = true,
+                    message = "Prepared ${drafts.size} comment reply draft(s) on your latest post: $preview. Ask the user for confirmation before posting."
+                )
+            }
+            is InstagramApiResult.Error -> InstagramActionResult(
+                success = false,
+                message = "Could not load comments from Instagram API: ${res.message}."
+            )
+        }
+    }
+
+    private suspend fun generateInstagramCaption(topic: String, langHint: String): InstagramActionResult {
+        val cleanTopic = topic.trim().ifBlank { "a new Instagram photo/reel update" }
+        val caption = generateCaptionWithGemini(cleanTopic, langHint)
+        lastGeneratedCaption = caption
+        copyToClipboard(caption)
+        return InstagramActionResult(
+            success = true,
+            generatedText = caption,
+            message = "Generated Instagram caption and copied it to clipboard: $caption"
+        )
+    }
+
+    private suspend fun handlePublishMedia(
+        isVideo: Boolean,
+        mediaUrl: String,
+        caption: String,
+        confirmed: Boolean,
+        langHint: String
+    ): InstagramActionResult {
+        if (confirmed && pendingConfirmation is PendingInstagramConfirmation.PublishMedia) {
+            return executePendingConfirmation(langHint)
+        }
+
+        val finalCaption = caption.trim().ifBlank { lastGeneratedCaption }
+        if (!confirmed) {
+            pendingConfirmation = PendingInstagramConfirmation.PublishMedia(
+                isVideo = isVideo,
+                mediaUrl = mediaUrl.trim(),
+                caption = finalCaption
+            )
+            val kind = if (isVideo) "video/Reel" else "photo"
+            val capNote = if (finalCaption.isNotBlank()) " with caption \"$finalCaption\"" else ""
+            return InstagramActionResult(
+                success = true,
+                requiresConfirmation = true,
+                message = "Ready to post $kind to Instagram$capNote. Ask the user to confirm before proceeding."
+            )
+        }
+
+        return publishConfirmedMedia(isVideo, mediaUrl, finalCaption)
+    }
+
+    suspend fun executePendingConfirmation(langHint: String = "Bengali/Hindi/English"): InstagramActionResult {
+        val pending = pendingConfirmation
+            ?: return InstagramActionResult(false, "There is no pending Instagram action awaiting confirmation.")
+        pendingConfirmation = null
+
+        return when (pending) {
+            is PendingInstagramConfirmation.ReplyAllDms -> sendDmDrafts(pending.drafts)
+            is PendingInstagramConfirmation.ReplyAllComments -> sendCommentDrafts(pending.drafts)
+            is PendingInstagramConfirmation.PublishMedia -> publishConfirmedMedia(pending.isVideo, pending.mediaUrl, pending.caption)
+        }
+    }
+
+    private suspend fun sendDmDrafts(drafts: List<Pair<InstagramDmMessage, String>>): InstagramActionResult {
+        var sentCount = 0
+        val failures = mutableListOf<String>()
+        for ((dm, reply) in drafts) {
+            when (val sendRes = apiClient.sendDirectMessage(dm.senderId, reply)) {
+                is InstagramApiResult.Success -> sentCount++
+                is InstagramApiResult.Error -> failures.add("@${dm.senderUsername}: ${sendRes.message}")
+            }
+        }
+        return if (failures.isEmpty()) {
+            InstagramActionResult(true, "Sent $sentCount Instagram DM replies successfully via official API.")
+        } else {
+            InstagramActionResult(
+                success = sentCount > 0,
+                message = "Sent $sentCount/${drafts.size} DM replies. Failed: ${failures.joinToString("; ")}. Do not claim the failed replies succeeded."
+            )
+        }
+    }
+
+    private suspend fun sendCommentDrafts(drafts: List<Pair<InstagramCommentItem, String>>): InstagramActionResult {
+        var postedCount = 0
+        val failures = mutableListOf<String>()
+        for ((comment, reply) in drafts) {
+            when (val res = apiClient.replyToComment(comment.id, reply)) {
+                is InstagramApiResult.Success -> postedCount++
+                is InstagramApiResult.Error -> failures.add("@${comment.username}: ${res.message}")
+            }
+        }
+        return if (failures.isEmpty()) {
+            InstagramActionResult(true, "Posted $postedCount comment replies successfully via official Instagram API.")
+        } else {
+            InstagramActionResult(
+                success = postedCount > 0,
+                message = "Replied to $postedCount/${drafts.size} comments. Failed: ${failures.joinToString("; ")}. Do not claim the failed replies succeeded."
+            )
+        }
+    }
+
+    private suspend fun publishConfirmedMedia(
+        isVideo: Boolean,
+        mediaUrl: String,
+        caption: String
+    ): InstagramActionResult {
+        // 1. Official Instagram Graph API if a public HTTPS media URL was provided
+        if (mediaUrl.startsWith("http://", ignoreCase = true) || mediaUrl.startsWith("https://", ignoreCase = true)) {
+            return when (val apiRes = apiClient.publishMediaByUrl(isVideo, mediaUrl, caption)) {
+                is InstagramApiResult.Success -> InstagramActionResult(
+                    success = true,
+                    message = "Published ${if (isVideo) "video/Reel" else "photo"} to Instagram via official Graph API (Post ID: ${apiRes.data})."
+                )
+                is InstagramApiResult.Error -> tryAccessibilityUploadFallback(isVideo, caption, apiRes.message)
+            }
+        }
+
+        // 2. Local phone gallery photo/video -> Official Graph API requires public URL, so use Accessibility fallback
+        if (caption.isNotBlank()) copyToClipboard(caption)
+        return tryAccessibilityUploadFallback(
+            isVideo = isVideo,
+            caption = caption,
+            apiReason = "Local phone media has no public HTTPS URL for Content Publishing API"
+        )
+    }
+
+    private suspend fun tryAccessibilityProfileInspect(apiError: String): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(false, "Instagram API failed ($apiError) and Accessibility Service is disabled.")
+        if (!phoneControlManager.openAppByName("Instagram")) {
+            return InstagramActionResult(false, "Instagram API failed ($apiError) and could not open Instagram app.")
+        }
+        val orchestrator = VisualTaskOrchestrator.getInstance()
+        val summary = orchestrator.inspectScreen(waitForContent = true)
+        return InstagramActionResult(
+            success = false,
+            fallbackUsed = true,
+            message = "Official Instagram API failed ($apiError). Opened Instagram with Accessibility. Visible screen: ${summary.take(500)}"
+        )
+    }
+
+    private suspend fun tryAccessibilityDmInspect(apiError: String): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(false, "Instagram Messaging API failed ($apiError) and Accessibility Service is not enabled.")
+        if (!phoneControlManager.openAppByName("Instagram")) {
+            return InstagramActionResult(false, "Instagram API failed ($apiError) and Instagram app could not open.")
+        }
+        val orchestrator = VisualTaskOrchestrator.getInstance()
+        orchestrator.inspectScreen(waitForContent = true)
+        // Best-effort tap on Messenger/Direct button
+        val tapRes = orchestrator.clickByTarget("Messages")
+        val screen = if (tapRes.success) orchestrator.inspectScreen(waitForContent = true) else tapRes.currentStateSummary
+        return InstagramActionResult(
+            success = tapRes.success,
+            fallbackUsed = true,
+            message = if (tapRes.success) {
+                "Official API unavailable ($apiError). Opened Instagram Messages via Accessibility. Visible screen: ${screen.take(550)}"
+            } else {
+                "Official API failed ($apiError) and Accessibility could not navigate to Messages directly (${tapRes.message}). Do not pretend it succeeded."
+            }
+        )
+    }
+
+    private suspend fun tryAccessibilityCommentsInspect(apiError: String): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(false, "Instagram Comments API failed ($apiError) and Accessibility Service is not enabled.")
+        if (!phoneControlManager.openAppByName("Instagram")) {
+            return InstagramActionResult(false, "Instagram API failed ($apiError) and could not open Instagram app.")
+        }
+        val summary = VisualTaskOrchestrator.getInstance().inspectScreen(waitForContent = true)
+        return InstagramActionResult(
+            success = false,
+            fallbackUsed = true,
+            message = "Official Comments API failed ($apiError). Opened Instagram via Accessibility. Visible screen: ${summary.take(500)}"
+        )
+    }
+
+    private suspend fun tryAccessibilityUploadFallback(
+        isVideo: Boolean,
+        caption: String,
+        apiReason: String
+    ): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(
+                success = false,
+                message = "Cannot post directly ($apiReason), and Android Accessibility Service is disabled. Enable Accessibility Service to automate Instagram UI."
+            )
+        if (!phoneControlManager.openAppByName("Instagram")) {
+            return InstagramActionResult(false, "Could not launch Instagram app for Accessibility upload.")
+        }
+        val orchestrator = VisualTaskOrchestrator.getInstance()
+        val initialScreen = orchestrator.inspectScreen(waitForContent = true)
+        val createClick = orchestrator.clickByTarget("Create")
+        val afterCreateScreen = if (createClick.success) {
+            orchestrator.inspectScreen(waitForContent = true)
+        } else {
+            initialScreen
+        }
+        val label = if (isVideo) "video/Reel" else "photo"
+        val captionNote = if (caption.isNotBlank()) " Caption copied to clipboard: \"$caption\"." else ""
+        return if (createClick.success) {
+            InstagramActionResult(
+                success = false,
+                fallbackUsed = true,
+                message = "Used Accessibility fallback ($apiReason) and opened Instagram's Create screen for $label selection.$captionNote Pick your $label on screen or ask me to tap the next visible element. Current screen: ${afterCreateScreen.take(450)}"
+            )
+        } else {
+            InstagramActionResult(
+                success = false,
+                fallbackUsed = true,
+                message = "Opened Instagram via Accessibility ($apiReason), but could not auto-tap Create button (${createClick.message}).$captionNote Current screen: ${initialScreen.take(400)}"
+            )
+        }
+    }
+
+    private suspend fun generateCaptionWithGemini(topic: String, langHint: String): String =
+        withContext(Dispatchers.IO) {
+            val apiKey = preferences.apiKey.trim()
+            if (apiKey.isBlank()) {
+                return@withContext when (langHint) {
+                    "Bengali" -> "নতুন মুহূর্ত, নতুন শুরু! ✨ #Instagram #RaihanOfficial7"
+                    "Hindi", "Hinglish" -> "Naya din, nayi vibe! ✨ #Instagram #Trending"
+                    else -> "Capturing moments that matter ✨ #Instagram #DailyVibe"
+                }
+            }
+            val prompt = """
+Write ONE natural, engaging Instagram caption (2 short lines + 3-5 relevant hashtags) about: "$topic".
+Language requirement: Write in $langHint matching the user's request language naturally.
+Return ONLY the caption text without quotes or markdown preamble.
+            """.trimIndent()
+            callGeminiText(apiKey, prompt) ?: when (langHint) {
+                "Bengali" -> "নতুন গল্প, নতুন অনুভূতি ✨ #Instagram #Bangla"
+                "Hindi", "Hinglish" -> "Har pal khaas hai ✨ #Instagram #Vibes"
+                else -> "Creating memories worth sharing ✨ #Instagram"
+            }
+        }
+
+    private suspend fun generateReplyWithGemini(
+        kind: String,
+        sender: String,
+        incoming: String,
+        fallbackLangHint: String
+    ): String = withContext(Dispatchers.IO) {
+        val detected = WhatsAppSafetyFilter.detectLanguage(incoming).displayName
+        val replyLang = if (detected == "Automatic") fallbackLangHint else detected
+        val apiKey = preferences.apiKey.trim()
+        if (apiKey.isBlank()) {
+            return@withContext when (replyLang) {
+                "Bengali" -> "ধন্যবাদ আপনার মেসেজের জন্য! আমি একটু পরে বিস্তারিত জানাচ্ছি।"
+                "Hindi", "Hinglish" -> "Shukriya message ke liye! Main jaldi reply karta hoon."
+                else -> "Thanks for reaching out! I'll get back to you shortly."
+            }
+        }
+        val prompt = """
+You are JARVIS replying on behalf of Instagram creator Raihan Official 7 (@raihan_official7).
+Generate ONE short, polite, human-like reply (1-2 sentences) to this $kind from $sender:
+"$incoming"
+Match the sender's language naturally ($replyLang). Never make financial promises or share sensitive data.
+Return ONLY the reply text without quotes.
+        """.trimIndent()
+        callGeminiText(apiKey, prompt) ?: "Thanks for your message! Will connect with you soon."
+    }
+
+    private fun callGeminiText(apiKey: String, promptText: String): String? {
+        val body = JSONObject().put(
+            "contents",
+            JSONArray().put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", promptText)))
+            )
+        ).toString()
+
+        for (model in listOf("gemini-2.5-flash", "gemini-2.0-flash")) {
+            try {
+                val request = Request.Builder()
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                    .addHeader("x-goog-api-key", apiKey)
+                    .addHeader("Content-Type", "application/json")
+                    .post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                    .build()
+                geminiClient.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful) return@use
+                    val raw = resp.body?.string().orEmpty()
+                    val text = JSONObject(raw)
+                        .optJSONArray("candidates")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("content")
+                        ?.optJSONArray("parts")
+                        ?.optJSONObject(0)
+                        ?.optString("text", "")
+                        ?.trim()
+                        ?.removePrefix("\"")
+                        ?.removeSuffix("\"")
+                        .orEmpty()
+                    if (text.isNotBlank()) return text
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Gemini $model text gen error", e)
+            }
+        }
+        return null
+    }
+
+    private fun copyToClipboard(text: String) {
+        try {
+            val cb = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+            cb.setPrimaryClip(ClipData.newPlainText("Instagram Caption", text))
+        } catch (_: Exception) {}
+    }
+
+    private fun readClipboardText(): String {
+        return try {
+            val cb = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+            cb.primaryClip?.getItemAt(0)?.coerceToText(appContext)?.toString()?.trim().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun detectReplyLanguageHint(text: String): String {
+        val detected = WhatsAppSafetyFilter.detectLanguage(text)
+        if (detected.displayName != "Automatic") return detected.displayName
+        val lower = text.lowercase(Locale.ROOT)
+        return when {
+            listOf("koro", "amar", "khub", "ektu", "bolbo", "bhalo", "sob", "gulor", "ekta", "ei video", "bondho", "chalu")
+                .any { lower.contains(it) } -> "Bengali"
+            else -> "English"
+        }
+    }
+
+    companion object {
+        private const val TAG = "InstagramVoiceCtrl"
+    }
+}

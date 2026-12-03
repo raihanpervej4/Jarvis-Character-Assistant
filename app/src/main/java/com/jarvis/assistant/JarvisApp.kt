@@ -2,9 +2,11 @@ package com.jarvis.assistant
 
 import android.app.Application
 import com.jarvis.assistant.security.SecurityManager
+import com.jarvis.assistant.audio.BatteryVoiceMonitor
 import com.jarvis.assistant.audio.VoskModelManager
 import com.jarvis.assistant.automation.command.CommandExecutor
 import com.jarvis.assistant.automation.contacts.ContactResolver
+import com.jarvis.assistant.automation.instagram.InstagramVoiceController
 import com.jarvis.assistant.automation.phone.PhoneControlManager
 import com.jarvis.assistant.automation.whatsapp.WhatsAppAssistant
 import com.jarvis.assistant.automation.whatsapp.WhatsAppAutomationManager
@@ -59,6 +61,12 @@ class JarvisApp : Application() {
     lateinit var whatsAppAutomationManager: WhatsAppAutomationManager
         private set
 
+    lateinit var instagramVoiceController: InstagramVoiceController
+        private set
+
+    lateinit var batteryVoiceMonitor: BatteryVoiceMonitor
+        private set
+
     lateinit var commandExecutor: CommandExecutor
         private set
 
@@ -81,6 +89,9 @@ class JarvisApp : Application() {
         phoneControlManager = PhoneControlManager(this, contactResolver)
         whatsAppAssistant = WhatsAppAssistant(this, contactResolver)
         whatsAppAutomationManager = WhatsAppAutomationManager(this, preferences)
+        instagramVoiceController = InstagramVoiceController(this, preferences, phoneControlManager)
+        batteryVoiceMonitor = BatteryVoiceMonitor(this)
+        batteryVoiceMonitor.start()
 
         // Command Engine
         commandExecutor = CommandExecutor(

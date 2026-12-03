@@ -52,10 +52,10 @@ object CommandParser {
 
         // 1. Confirmations & Cancellations (Priority when awaiting confirmation)
         if (isAwaitingConfirmation) {
-            if (clean.matches(Regex("^(yes|yeah|yup|send|send it|confirm|do it|sure|okay|go ahead|please send|haan|haanji|kardo|theek hai|avunu|sare|chey|aamaa|sari|ho|thik ache|thik ahe|kar da|kar do).*"))) {
+            if (clean.matches(Regex("^(yes|yeah|yup|send|send it|post it|confirm|do it|sure|okay|go ahead|please send|haan|haanji|han|kardo|kar do|theek hai|thik hai|hyan|haa|pathiye dao|kore dao|avunu|sare|chey|aamaa|sari|ho|thik ache|thik ahe|kar da).*"))) {
                 return ParsedCommandResult(JarvisCommand.ConfirmAction(true), 1.0f, "CONFIRM")
             }
-            if (clean.matches(Regex("^(no|nope|cancel|don't|dont|never mind|stop|abort|nahi|mat karo|ruko|vaddu|oddu|vendaam|nako|thamba|naahi|mat kara).*"))) {
+            if (clean.matches(Regex("^(no|nope|cancel|don't|dont|never mind|stop|abort|nahi|na|naa|mat karo|thak|lagbe na|lagbena|bondho|ruko|vaddu|oddu|vendaam|nako|thamba|naahi|mat kara).*"))) {
                 return ParsedCommandResult(JarvisCommand.ConfirmAction(false), 1.0f, "CANCEL")
             }
         }
@@ -120,6 +120,9 @@ object CommandParser {
         ) {
             return ParsedCommandResult(JarvisCommand.SetWhatsAppAutomation(false), 0.96f, "WA_AUTOMATION_OFF")
         }
+
+        // 3f. Voice-Controlled Instagram Automation (Bengali, Hindi, Hinglish, English)
+        parseInstagramCommand(clean)?.let { return it }
 
         // 4. Brightness Controls (Strict Anchoring)
         val levelWords = "(\\d{1,3}|zero|mute|min|minimum|lowest|silence|nil|off|ten|twenty|twenty five|quarter|thirty|forty|fifty|half|sixty|seventy|seventy five|eighty|ninety|hundred|full|max|maximum|highest)"
@@ -525,6 +528,94 @@ object CommandParser {
         }
 
         return ParsedCommandResult(null, 0.0f)
+    }
+
+    private fun parseInstagramCommand(clean: String): ParsedCommandResult? {
+        val mentionsInstagram = clean.contains("instagram") || clean.contains("insta") ||
+            clean.contains("ইনস্টাগ্রাম") || clean.contains("ইন্সটাগ্রাম") || clean.contains("ইন্সটা") ||
+            clean.contains("इंस्टाग्राम") || clean.contains("इंस्टा")
+
+        // 10. Stop / Start Instagram automation
+        if (mentionsInstagram && (clean.contains("automation") || clean.contains("অটোমেশন") || clean.contains("ऑटोमेशन"))) {
+            val stopWords = listOf("bondho", "band", "stop", "off", "disable", "deactivate", "বন্ধ", "बंद")
+            if (stopWords.any { clean.contains(it) }) {
+                return ParsedCommandResult(JarvisCommand.InstagramAction("disable_automation"), 0.97f, "IG_AUTOMATION_OFF")
+            }
+            val startWords = listOf("chalu", "start", "on", "enable", "activate", "চালু", "শুরু", "चालू")
+            if (startWords.any { clean.contains(it) }) {
+                return ParsedCommandResult(JarvisCommand.InstagramAction("enable_automation"), 0.97f, "IG_AUTOMATION_ON")
+            }
+        }
+
+        // 6. Write caption (works with or without the word "instagram")
+        if (clean.contains("caption") || clean.contains("ক্যাপশন") || clean.contains("कैप्शन")) {
+            val writeVerb = clean.contains("likh") || clean.contains("write") || clean.contains("create") ||
+                clean.contains("generate") || clean.contains("ban") || clean.contains("dao") || clean.contains("de") ||
+                clean.contains("লিখ") || clean.contains("लिख")
+            if (writeVerb || mentionsInstagram) {
+                return ParsedCommandResult(JarvisCommand.InstagramAction("write_caption", topic = clean), 0.96f, "IG_WRITE_CAPTION")
+            }
+        }
+
+        // 7 & 8. Comments check / reply (works naturally with "latest post er comment", "comment gulor reply", or with Instagram)
+        val mentionsComment = clean.contains("comment") || clean.contains("কমেন্ট") || clean.contains("कमेंट")
+        if (mentionsComment && (mentionsInstagram || clean.contains("latest post") || clean.contains("gulor") || clean.contains("gulo") || clean.contains("post er") || clean.contains("sabhi"))) {
+            if (clean.contains("reply") || clean.contains("রিপ্লাই") || clean.contains("উত্তর") || clean.contains("जवाब") || clean.contains("रिप्लाई")) {
+                return ParsedCommandResult(JarvisCommand.InstagramAction("reply_all_comments"), 0.96f, "IG_REPLY_COMMENTS")
+            }
+            if (clean.contains("check") || clean.contains("read") || clean.contains("dekho") || clean.contains("dekh") ||
+                clean.contains("bolo") || clean.contains("চেক") || clean.contains("দেখ") || clean.contains("चेक") || clean.contains("देख")
+            ) {
+                return ParsedCommandResult(JarvisCommand.InstagramAction("check_latest_comments"), 0.96f, "IG_CHECK_COMMENTS")
+            }
+        }
+
+        // 3. Reply all messages ("sob message er reply dao", "all instagram messages reply")
+        val mentionsMessage = clean.contains("message") || clean.contains("messages") || clean.contains("dm") ||
+            clean.contains("inbox") || clean.contains("মেসেজ") || clean.contains("मैसेज")
+        if (mentionsMessage && (clean.contains("reply") || clean.contains("রিপ্লাই") || clean.contains("উত্তর") || clean.contains("जवाब") || clean.contains("रिप्लाई")) &&
+            (mentionsInstagram || clean.contains("sob") || clean.contains("sab") || clean.contains("all") || clean.contains("sabhi") || clean.contains("সব"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.InstagramAction("reply_all_messages"), 0.96f, "IG_REPLY_DMS")
+        }
+
+        if (!mentionsInstagram) return null
+
+        // 2. Check Instagram messages
+        if (mentionsMessage && (clean.contains("check") || clean.contains("read") || clean.contains("show") || clean.contains("dekho") ||
+                clean.contains("dekh") || clean.contains("bolo") || clean.contains("चेक") || clean.contains("চেক"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.InstagramAction("check_messages"), 0.97f, "IG_CHECK_DMS")
+        }
+
+        // 9. Follower count
+        if (clean.contains("follower") || clean.contains("followers") || clean.contains("ফলোয়ার") || clean.contains("ফলোয়ার") || clean.contains("फॉलोअर")) {
+            return ParsedCommandResult(JarvisCommand.InstagramAction("get_follower_count"), 0.97f, "IG_FOLLOWER_COUNT")
+        }
+
+        // 4. Upload photo
+        if ((clean.contains("photo") || clean.contains("pic") || clean.contains("image") || clean.contains("picture") ||
+                clean.contains("ছবি") || clean.contains("ফটো") || clean.contains("फोटो") || clean.contains("तस्वीर")) &&
+            (clean.contains("upload") || clean.contains("post") || clean.contains("share") || clean.contains("koro") || clean.contains("karo") || clean.contains("আপলোড"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.InstagramAction("upload_photo", topic = clean), 0.96f, "IG_UPLOAD_PHOTO")
+        }
+
+        // 5. Post video / reel
+        if ((clean.contains("video") || clean.contains("reel") || clean.contains("ভিডিও") || clean.contains("वीडियो")) &&
+            (clean.contains("upload") || clean.contains("post") || clean.contains("share") || clean.contains("koro") || clean.contains("karo") || clean.contains("পোস্ট"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.InstagramAction("post_video", topic = clean), 0.96f, "IG_POST_VIDEO")
+        }
+
+        // 1. Open Instagram ("Instagram kholo", "open instagram")
+        if (clean.matches(Regex("^(?:please\\s+|can you\\s+|could you\\s+|jarvis\\s+)?(?:instagram|insta|ইনস্টাগ্রাম|ইন্সটাগ্রাম|इंस्टाग्राम)\\s*(?:app\\s+)?(?:kholo|khol|khule dao|open|launch|খোলো|খুলে দাও|खोलो)$")) ||
+            clean.matches(Regex("^(?:please\\s+|can you\\s+|could you\\s+)?(?:open|launch)\\s+(?:the\\s+)?(?:instagram|insta)(?:\\s+app)?$"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.InstagramAction("open_instagram"), 0.97f, "IG_OPEN")
+        }
+
+        return null
     }
 
     private fun parseNumericLevel(token: String): Int? {

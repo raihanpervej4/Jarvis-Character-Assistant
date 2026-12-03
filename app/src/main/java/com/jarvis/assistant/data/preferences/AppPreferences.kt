@@ -77,6 +77,10 @@ class AppPreferences(context: Context) {
         private const val KEY_ORB_SCALE = "key_orb_scale"
         private const val KEY_ORB_HUE = "key_orb_hue"
         private const val KEY_CUSTOM_ENDPOINT = "key_custom_endpoint"
+        private const val KEY_INSTAGRAM_ACCESS_TOKEN = "key_instagram_access_token"
+        private const val KEY_INSTAGRAM_USER_ID = "key_instagram_user_id"
+        private const val KEY_INSTAGRAM_USERNAME = "key_instagram_username"
+        private const val KEY_INSTAGRAM_AUTOMATION_ENABLED = "key_instagram_automation_enabled"
     }
 
     var isOwnerVoiceEnabled: Boolean
@@ -181,6 +185,30 @@ class AppPreferences(context: Context) {
         }
 
     val canStoreApiKeySecurely: Boolean get() = secureApiPrefs != null
+
+    var instagramAccessToken: String
+        get() {
+            val saved = secureApiPrefs?.getString(KEY_INSTAGRAM_ACCESS_TOKEN, "")?.trim().orEmpty()
+            return if (saved.isNotBlank()) saved else com.jarvis.assistant.BuildConfig.DEFAULT_INSTAGRAM_TOKEN.trim()
+        }
+        set(value) {
+            val clean = value.trim()
+            val secure = secureApiPrefs ?: return
+            if (clean.isEmpty()) secure.edit().remove(KEY_INSTAGRAM_ACCESS_TOKEN).apply()
+            else secure.edit().putString(KEY_INSTAGRAM_ACCESS_TOKEN, clean).apply()
+        }
+
+    var instagramUserId: String
+        get() = prefs.getString(KEY_INSTAGRAM_USER_ID, "")?.trim() ?: ""
+        set(value) = prefs.edit().putString(KEY_INSTAGRAM_USER_ID, value.trim()).apply()
+
+    var instagramUsername: String
+        get() = prefs.getString(KEY_INSTAGRAM_USERNAME, "")?.trim() ?: ""
+        set(value) = prefs.edit().putString(KEY_INSTAGRAM_USERNAME, value.trim()).apply()
+
+    var isInstagramAutomationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_INSTAGRAM_AUTOMATION_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_INSTAGRAM_AUTOMATION_ENABLED, value).apply()
 
     private fun migrateApiKeyToEncryptedStorage() {
         val legacyKey = prefs.getString(KEY_API_KEY, null)?.trim().orEmpty()

@@ -32,4 +32,9 @@ sealed class JarvisCommand {
         val platform: com.jarvis.assistant.automation.social.OwnerSocialLinks.SocialPlatform
     ) : JarvisCommand()
     data class SetWhatsAppAutomation(val enabled: Boolean) : JarvisCommand()
+    data class InstagramAction(
+        val action: String,
+        val topic: String = "",
+        val confirmed: Boolean = false
+    ) : JarvisCommand()
 }

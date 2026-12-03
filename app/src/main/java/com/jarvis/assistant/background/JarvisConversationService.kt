@@ -1861,6 +1861,27 @@ class JarvisConversationService : Service() {
                         )
                     }
 
+                    "instagram_automation" -> {
+                        val igAction = args.optString("action", "").trim()
+                        val topic = args.optString("caption_topic", "").trim()
+                        val customText = args.optString("custom_text", "").trim()
+                        val mediaUrl = args.optString("media_url", "").trim()
+                        val confirmed = args.optBoolean("confirmed", false)
+                        val res = app.instagramVoiceController.handleAction(
+                            action = igAction,
+                            captionTopic = topic,
+                            customText = customText,
+                            mediaUrl = mediaUrl,
+                            confirmed = confirmed,
+                            userSpeechHint = currentTurnUserText.toString().trim()
+                        )
+                        result.put("success", res.success)
+                        result.put("requires_confirmation", res.requiresConfirmation)
+                        result.put("fallback_used", res.fallbackUsed)
+                        if (res.generatedText.isNotBlank()) result.put("generated_text", res.generatedText)
+                        result.put("message", res.message)
+                    }
+
                     "open_website" -> {
                         val targetUrls = mutableListOf<String>()
                         val jsonUrls = args.optJSONArray("urls")
@@ -2667,7 +2688,9 @@ class JarvisConversationService : Service() {
         if (hasExecutedCommandInCurrentTurn || cleanSpeech == lastHandledCommandText) return
 
         val app = application as? JarvisApp ?: return
-        val isAwaitingConfirm = app.whatsAppAssistant.hasPendingDraft() || pendingGenericCommand != null
+        val isAwaitingConfirm = app.whatsAppAssistant.hasPendingDraft() ||
+            app.instagramVoiceController.hasPendingConfirmation() ||
+            pendingGenericCommand != null
         val isAwaitingDisambig = app.whatsAppAssistant.isAwaitingDisambiguation()
 
         val parsed = com.jarvis.assistant.automation.command.CommandParser.parse(
@@ -2688,6 +2711,19 @@ class JarvisConversationService : Service() {
 
         // A generic pending confirmation (e.g. an unclear "play X" request) takes
         // priority over a WhatsApp draft confirmation if somehow both are pending.
+        if (cmd is com.jarvis.assistant.automation.command.JarvisCommand.ConfirmAction && app.instagramVoiceController.hasPendingConfirmation()) {
+            lastHandledCommandText = cleanSpeech
+            hasExecutedCommandInCurrentTurn = true
+            executeDetectedCommand(
+                com.jarvis.assistant.automation.command.JarvisCommand.InstagramAction(
+                    action = if (cmd.confirmed) "confirm_pending" else "cancel_pending",
+                    confirmed = cmd.confirmed
+                ),
+                cleanSpeech
+            )
+            return
+        }
+
         if (cmd is com.jarvis.assistant.automation.command.JarvisCommand.ConfirmAction && pendingGenericCommand != null) {
             lastHandledCommandText = cleanSpeech
             val genericCmd = pendingGenericCommand

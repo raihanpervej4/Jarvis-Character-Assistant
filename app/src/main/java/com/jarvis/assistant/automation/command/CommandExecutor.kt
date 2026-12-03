@@ -80,6 +80,14 @@ class CommandExecutor(
                     "WhatsApp Auto-Reply Automation is now disabled."
                 }
             }
+            is JarvisCommand.InstagramAction -> {
+                val ctrl = com.jarvis.assistant.JarvisApp.instance.instagramVoiceController
+                ctrl.handleAction(
+                    action = command.action,
+                    captionTopic = command.topic,
+                    confirmed = command.confirmed
+                ).message
+            }
             is JarvisCommand.ConfirmAction -> {
                 if (command.confirmed) {
                     whatsappAssistant.confirmAndSend()
