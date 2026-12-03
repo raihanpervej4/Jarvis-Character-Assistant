@@ -98,6 +98,16 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.ToggleFullscreen, 0.97f, "YOUTUBE_FULLSCREEN")
         }
 
+        // 3d. Owner Official Social Media Commands (Bengali, Hindi, Hinglish, English)
+        val socialPlatform = com.jarvis.assistant.automation.social.OwnerSocialLinks.detectCommandPlatform(clean)
+        if (socialPlatform != null) {
+            return ParsedCommandResult(
+                JarvisCommand.OpenOwnerSocial(socialPlatform),
+                0.98f,
+                "OWNER_SOCIAL_${socialPlatform.name}"
+            )
+        }
+
         // 4. Brightness Controls (Strict Anchoring)
         val levelWords = "(\\d{1,3}|zero|mute|min|minimum|lowest|silence|nil|off|ten|twenty|twenty five|quarter|thirty|forty|fifty|half|sixty|seventy|seventy five|eighty|ninety|hundred|full|max|maximum|highest)"
         val brightnessPattern = Regex("$prefix(?:set|make|turn|put|bring)?\\s*(?:the\\s+)?(?:screen\\s+)?brightness\\s*(?:to|at|is|=)?\\s*$levelWords\\s*%?$")

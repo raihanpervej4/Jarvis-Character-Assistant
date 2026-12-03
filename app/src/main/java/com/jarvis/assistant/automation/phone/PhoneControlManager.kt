@@ -462,6 +462,39 @@ class PhoneControlManager(
     // Web Search & URL Opening (No API needed — opens Chrome/Browser)
     // -------------------------------------------------------------
 
+    fun openSocialPlatform(platform: com.jarvis.assistant.automation.social.OwnerSocialLinks.SocialPlatform): Boolean {
+        val uri = Uri.parse(platform.url)
+        val pm = context.packageManager
+
+        // Prefer opening inside the official native app if installed
+        for (pkg in platform.preferredPackages) {
+            val isInstalled = try {
+                pm.getPackageInfo(pkg, 0) != null
+            } catch (_: Exception) {
+                false
+            }
+            if (isInstalled) {
+                val appIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                }
+                if (ActivityLauncherHelper.startActivitySafely(context, appIntent)) {
+                    return true
+                }
+            }
+        }
+
+        // Fallback to default browser / Chrome if native app is unavailable
+        val browserIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, context.packageName)
+        }
+        if (ActivityLauncherHelper.startActivitySafely(context, browserIntent)) {
+            return true
+        }
+        return openUrl(platform.url).startsWith("Opening")
+    }
+
     fun openUrl(rawUrl: String): String {
         val normalized = DomainNormalizer.normalizeToUrl(rawUrl)
         val uri = Uri.parse(normalized)

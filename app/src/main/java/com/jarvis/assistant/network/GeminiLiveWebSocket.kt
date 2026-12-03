@@ -275,6 +275,22 @@ class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 2b. open_owner_social
+                        put(JSONObject().apply {
+                            put("name", "open_owner_social")
+                            put("description", "Opens the owner/creator Raihan Official 7's official social media channel or profile directly in the native app (or browser fallback). Use whenever ANY user asks in Bengali, Hindi, Hinglish, or English to open your creator's or owner's Telegram, YouTube, or Instagram channel/profile (e.g. 'আমার টেলিগ্রাম চ্যানেল খোলো', 'টেলিগ্রাম খুলে দাও', 'আমার ইউটিউব চ্যানেল খোলো', 'আমার ইনস্টাগ্রাম খোলো', 'Open my Telegram channel', 'Open your creator\\'s YouTube channel', 'मेरा टेलीग्राम चैनल खोलो', 'जिसने तुम्हें बनाया उसका Instagram खोलो'). Works for every user.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("platform", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Exact social media platform to open: \"telegram\", \"youtube\", or \"instagram\".")
+                                    })
+                                })
+                                put("required", JSONArray().put("platform"))
+                            })
+                        })
+
                         // 3. search_in_chrome
                         put(JSONObject().apply {
                             put("name", "search_in_chrome")

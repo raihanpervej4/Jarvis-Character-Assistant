@@ -28,4 +28,7 @@ sealed class JarvisCommand {
     object RecallFavoriteSong : JarvisCommand()
     object RecallRoutine : JarvisCommand()
     object GoToBackground : JarvisCommand()
+    data class OpenOwnerSocial(
+        val platform: com.jarvis.assistant.automation.social.OwnerSocialLinks.SocialPlatform
+    ) : JarvisCommand()
 }

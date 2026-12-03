@@ -15,9 +15,9 @@ import kotlin.system.exitProcess
  */
 object SecurityManager {
 
-    const val DEVELOPER_NAME    = "Tech GPTx"
-    const val COPYRIGHT_NOTICE  = "Copyright © 2026 Tech GPTx. All Rights Reserved."
-    const val GITHUB_REPO       = "https://github.com/techgptx/Playlist"
+    const val DEVELOPER_NAME    = "Raihan Official 7"
+    const val COPYRIGHT_NOTICE  = "Copyright © 2026 Raihan Official 7. All Rights Reserved."
+    const val GITHUB_REPO       = "https://github.com/raihanpervej4/Jarvis-Character-Assistant"
     const val LICENSE_NAME      = "TAMCL v1.0 — Content creators MUST credit Tech GPTx"
 
     private const val EXPECTED_PACKAGE = "com.jarvis.assistant"

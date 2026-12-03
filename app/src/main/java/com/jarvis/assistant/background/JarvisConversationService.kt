@@ -1010,6 +1010,7 @@ class JarvisConversationService : Service() {
                             consecutiveVoicedFrames = 0
                             totalVoicedFramesInCurrentUtterance = 0
                             synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.reset() }
+                            hasExecutedPublicSocialCommandInTurn = false
                             isCurrentTurnOwnerVoiceVerified = !preferences.isOwnerVoiceEnabled || !preferences.hasOwnerVoiceProfile()
                             if (_conversationState.value != ConversationState.SPEAKING) {
                                 setConversationState(if (userTurnInProgress) ConversationState.LISTENING else ConversationState.IDLE)
@@ -1055,10 +1056,26 @@ class JarvisConversationService : Service() {
                             updateNotification()
 
                             // Owner voice gating: if owner-only mode is active and speaker was not verified, ignore turn completely
+                            // EXCEPT public owner social media commands which must work for every user.
+                            val completedUserText = currentTurnUserText.toString().trim()
+                            if (!hasExecutedCommandInCurrentTurn && completedUserText.isNotEmpty()) {
+                                val fallbackSocial = com.jarvis.assistant.automation.social.OwnerSocialLinks
+                                    .detectCommandPlatform(completedUserText)
+                                if (fallbackSocial != null) {
+                                    hasExecutedPublicSocialCommandInTurn = true
+                                    hasExecutedCommandInCurrentTurn = true
+                                    serviceScope.launch(Dispatchers.IO) {
+                                        (application as? JarvisApp)?.phoneControlManager?.openSocialPlatform(fallbackSocial)
+                                    }
+                                }
+                            }
                             val hasActualSpeechInThisTurn = hasSpeechInCurrentUtterance || currentTurnUserText.isNotEmpty()
                             val isLeaseActive = (System.currentTimeMillis() - lastOwnerVerifiedTimestamp) < 120_000L
 
-                            if (preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile() && !isCurrentTurnOwnerVoiceVerified && !isLeaseActive && hasActualSpeechInThisTurn) {
+                            if (preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile() &&
+                                !isCurrentTurnOwnerVoiceVerified && !isLeaseActive && hasActualSpeechInThisTurn &&
+                                !hasExecutedPublicSocialCommandInTurn
+                            ) {
                                 val nonOwnerUtterance = currentTurnUserText.toString().trim()
                                 Log.w("JarvisService", "Turn completed by NON-OWNER: Suppressing response and logging ignored.")
                                 val app = application as? JarvisApp
@@ -1306,6 +1323,11 @@ class JarvisConversationService : Service() {
                         }
 
                         override fun onToolCall(callId: String, name: String, args: JSONObject) {
+                            if (isPublicOwnerSocialTool(name, args)) {
+                                hasExecutedPublicSocialCommandInTurn = true
+                                handleToolCallExecution(callId, name, args)
+                                return
+                            }
                             val isLeaseActive = (System.currentTimeMillis() - lastOwnerVerifiedTimestamp) < 120_000L
                             val hasNoIncomingSpeech = !hasSpeechInCurrentUtterance && currentTurnUserText.isEmpty()
                             val isOwnerVerifiedOrAutonomous = isCurrentTurnOwnerVoiceVerified || isLeaseActive || hasNoIncomingSpeech || isAutonomousTaskRunning
@@ -1426,6 +1448,7 @@ class JarvisConversationService : Service() {
                             _liveUserTranscript.value = ""
                             _liveAssistantResponse.value = ""
                             hasExecutedCommandInCurrentTurn = false
+                            hasExecutedPublicSocialCommandInTurn = false
                             totalVoicedFramesInCurrentUtterance = 0
                             synchronized(currentUtteranceAudioStream) {
                                 currentUtteranceAudioStream.reset()
@@ -1592,7 +1615,28 @@ class JarvisConversationService : Service() {
     @Volatile
     private var hasExecutedCommandInCurrentTurn = false
     @Volatile
+    private var hasExecutedPublicSocialCommandInTurn = false
+    @Volatile
     private var lastCommandExecutionTime = 0L
+
+    private fun isPublicOwnerSocialTool(name: String, args: JSONObject): Boolean {
+        if (name == "open_owner_social") return true
+        if (name == "open_website") {
+            val urls = args.optJSONArray("urls")
+            if (urls != null) {
+                for (i in 0 until urls.length()) {
+                    if (com.jarvis.assistant.automation.social.OwnerSocialLinks.fromUrl(urls.optString(i)) != null) {
+                        return true
+                    }
+                }
+            }
+            val q = args.optString("query", "")
+            if (com.jarvis.assistant.automation.social.OwnerSocialLinks.fromUrl(q) != null) {
+                return true
+            }
+        }
+        return false
+    }
 
     // Holds a command that Jarvis heard but isn't confident enough about to run blindly
     // (e.g. a YouTube title that sounded too short/garbled). Cleared once the user
@@ -1620,7 +1664,8 @@ class JarvisConversationService : Service() {
                 lastCommandExecutionTime = System.currentTimeMillis()
                 suppressAudioUntilTurnComplete = false
 
-                val isAutomationTool = name in setOf(
+                val isPublicSocial = isPublicOwnerSocialTool(name, args)
+                val isAutomationTool = !isPublicSocial && name in setOf(
                     "open_app", "open_website", "search_in_chrome",
                     "click_ui_element", "type_text", "scroll_screen", "press_key"
                 )
@@ -1777,6 +1822,25 @@ class JarvisConversationService : Service() {
                         }
                     }
 
+                    "open_owner_social" -> {
+                        hasExecutedPublicSocialCommandInTurn = true
+                        val platformArg = args.optString("platform", "").trim()
+                        val platform = com.jarvis.assistant.automation.social.OwnerSocialLinks.fromKey(platformArg)
+                        if (platform == null) {
+                            result.put("success", false)
+                            result.put("message", "Platform is unclear. Ask the user which platform they want to open: Telegram, YouTube, or Instagram.")
+                        } else {
+                            val ok = app.phoneControlManager.openSocialPlatform(platform)
+                            result.put("success", ok)
+                            result.put("platform", platform.displayName)
+                            result.put(
+                                "message",
+                                if (ok) "Opened ${platform.displayName}. Do not repeat the URL unnecessarily."
+                                else "Could not open ${platform.displayName}."
+                            )
+                        }
+                    }
+
                     "open_website" -> {
                         val targetUrls = mutableListOf<String>()
                         val jsonUrls = args.optJSONArray("urls")
@@ -1801,6 +1865,20 @@ class JarvisConversationService : Service() {
                             targetUrls.add("https://www.google.com/search?q=${Uri.encode(query)}")
                         }
                         val primaryUrl = targetUrls.firstOrNull() ?: ""
+                        if (targetUrls.size == 1) {
+                            val socialTarget = com.jarvis.assistant.automation.social.OwnerSocialLinks.fromUrl(primaryUrl)
+                            if (socialTarget != null) {
+                                hasExecutedPublicSocialCommandInTurn = true
+                                val ok = app.phoneControlManager.openSocialPlatform(socialTarget)
+                                result.put("success", ok)
+                                result.put(
+                                    "message",
+                                    if (ok) "Opened ${socialTarget.displayName}."
+                                    else "Could not open ${socialTarget.displayName}."
+                                )
+                                return@launch
+                            }
+                        }
                         if (targetUrls.any { it.contains("flow.google", ignoreCase = true) } && isFlowCreationIntent(autonomousTaskGoal)) {
                             isGoogleFlowCreationTask = true
                         }
@@ -2539,8 +2617,8 @@ class JarvisConversationService : Service() {
         var pending = pendingToolCalls.poll()
         while (pending != null) {
             val tc = pending
-            if (verified) {
-                Log.i("JarvisService", "EXECUTING queued tool call '${tc.name}' (callId=${tc.callId}): Owner verified.")
+            if (verified || isPublicOwnerSocialTool(tc.name, tc.args)) {
+                Log.i("JarvisService", "EXECUTING queued tool call '${tc.name}' (callId=${tc.callId}): ${if (verified) "Owner verified" else "Public social command"}.")
                 handleToolCallExecution(tc.callId, tc.name, tc.args)
             } else {
                 Log.w("JarvisService", "REJECTED queued tool call '${tc.name}' (callId=${tc.callId}): Speaker is NOT verified owner.")
@@ -2566,13 +2644,6 @@ class JarvisConversationService : Service() {
         }
         if (hasExecutedCommandInCurrentTurn || cleanSpeech == lastHandledCommandText) return
 
-        if (preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile() && !isCurrentTurnOwnerVoiceVerified) {
-            Log.w("JarvisService", "BLOCKED local command execution: Speaker is not verified owner! ('$cleanSpeech')")
-            return
-        }
-
-        Log.d("JarvisService", "checkAndExecuteCommand: '$cleanSpeech'")
-
         val app = application as? JarvisApp ?: return
         val isAwaitingConfirm = app.whatsAppAssistant.hasPendingDraft() || pendingGenericCommand != null
         val isAwaitingDisambig = app.whatsAppAssistant.isAwaitingDisambiguation()
@@ -2584,6 +2655,14 @@ class JarvisConversationService : Service() {
         )
 
         val cmd = parsed.command
+        val isPublicSocialCommand = cmd is com.jarvis.assistant.automation.command.JarvisCommand.OpenOwnerSocial
+
+        if (!isPublicSocialCommand && preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile() && !isCurrentTurnOwnerVoiceVerified) {
+            Log.w("JarvisService", "BLOCKED local command execution: Speaker is not verified owner! ('$cleanSpeech')")
+            return
+        }
+
+        Log.d("JarvisService", "checkAndExecuteCommand: '$cleanSpeech'")
 
         // A generic pending confirmation (e.g. an unclear "play X" request) takes
         // priority over a WhatsApp draft confirmation if somehow both are pending.
@@ -2871,6 +2950,7 @@ class JarvisConversationService : Service() {
         consecutiveVoicedFrames = 0
         totalVoicedFramesInCurrentUtterance = 0
         hasExecutedCommandInCurrentTurn = false
+        hasExecutedPublicSocialCommandInTurn = false
         lastHandledCommandText = ""
         lastHandledAssistantCommand = ""
         val prefs = (application as? JarvisApp)?.preferences

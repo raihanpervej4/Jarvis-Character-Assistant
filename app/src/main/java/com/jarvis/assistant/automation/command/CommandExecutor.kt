@@ -53,6 +53,13 @@ class CommandExecutor(
             }
             is JarvisCommand.OpenApp -> phoneManager.openApp(command.packageName)
             is JarvisCommand.OpenWebUrls -> phoneManager.openMultipleUrls(command.urls)
+            is JarvisCommand.OpenOwnerSocial -> {
+                if (phoneManager.openSocialPlatform(command.platform)) {
+                    "Opening ${command.platform.displayName}."
+                } else {
+                    "Could not open ${command.platform.displayName}."
+                }
+            }
             is JarvisCommand.PhoneCall -> phoneManager.makePhoneCall(command.contactOrNumber)
             is JarvisCommand.SearchWeb -> phoneManager.searchWeb(command.query)
 
