@@ -60,7 +60,15 @@ class CommandExecutor(
                     "Could not open ${command.platform.displayName}."
                 }
             }
-            is JarvisCommand.PhoneCall -> phoneManager.makePhoneCall(command.contactOrNumber)
+            is JarvisCommand.PhoneCall -> {
+                val caller = com.jarvis.assistant.JarvisApp.instance.smartVoiceCaller
+                when (val prep = caller.prepareCall(command.contactOrNumber)) {
+                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.ReadyForConfirmation -> prep.promptMessage
+                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.BlockedEmergency -> prep.reason
+                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.MultipleMatches -> prep.message
+                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.UnknownContact -> prep.message
+                }
+            }
             is JarvisCommand.SearchWeb -> phoneManager.searchWeb(command.query)
 
             // WhatsApp

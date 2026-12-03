@@ -506,13 +506,21 @@ class GeminiLiveWebSocket(
                         // 10. call_contact
                         put(JSONObject().apply {
                             put("name", "call_contact")
-                            put("description", "Places a standard phone call to a saved contact by spoken name, e.g. \"call mom\", \"call Rahul\", \"phone Dad\".")
+                            put("description", "Smart Voice Calling for saved contacts and phone contacts (e.g. 'Rakib ko call lagao', 'Baba ko phone karo', 'Pishi ko call karo', 'Dada ko call lagao'). Always call with confirmed=false first to look up and display Contact Name + Number and ask 'Boss, kya main call laga doon?'. Set confirmed=true (or action='confirm') ONLY after Boss says YES. Never call emergency numbers.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
                                     put("contact_name", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "The contact's name as the user said it, e.g. \"mom\", \"Rahul\".")
+                                        put("description", "The contact's name or number as the user said it, e.g. \"Rakib\", \"Baba\", \"Pishi\", \"Dada\", \"Jio Customer Care\".")
+                                    })
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional: \"prepare\" (default), \"confirm\", or \"cancel\".")
+                                    })
+                                    put("confirmed", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "Must be false first so JARVIS displays Contact + Number and asks 'Boss, kya main call laga doon?'. Set true only after Boss says yes.")
                                     })
                                 })
                                 put("required", JSONArray().put("contact_name"))

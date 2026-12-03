@@ -2148,18 +2148,55 @@ class JarvisConversationService : Service() {
 
                     "call_contact" -> {
                         val contact = args.optString("contact_name", "").trim()
+                        val callAction = args.optString("action", "").trim().lowercase(Locale.ROOT)
+                        val confirmed = args.optBoolean("confirmed", false) || callAction == "confirm"
                         audioPlayer?.flush()
-                        val callResult = com.jarvis.assistant.util.ContactCaller.callContact(this@JarvisConversationService, contact)
-                        val (ok, msg) = when (callResult) {
-                            is com.jarvis.assistant.util.ContactCaller.CallResult.Success -> Pair(true, "Calling ${callResult.contact.name}.")
-                            is com.jarvis.assistant.util.ContactCaller.CallResult.NoMatch -> Pair(false, "Could not find contact $contact.")
-                            is com.jarvis.assistant.util.ContactCaller.CallResult.MultipleMatches -> Pair(false, "Multiple contacts found for $contact.")
-                            is com.jarvis.assistant.util.ContactCaller.CallResult.MissingContactsPermission -> Pair(false, "Contacts permission is not granted, so JARVIS cannot look up that saved contact.")
-                            is com.jarvis.assistant.util.ContactCaller.CallResult.MissingCallPermission -> Pair(false, "Phone call permission is not granted.")
-                            is com.jarvis.assistant.util.ContactCaller.CallResult.CallFailed -> Pair(false, "Could not place phone call.")
+                        val caller = app.smartVoiceCaller
+                        when {
+                            callAction == "cancel" -> {
+                                val msg = caller.cancelPendingCall()
+                                result.put("success", true)
+                                result.put("message", msg)
+                            }
+                            confirmed -> {
+                                if (!caller.hasPendingCall() && contact.isNotBlank()) {
+                                    caller.prepareCall(contact)
+                                }
+                                val exec = caller.confirmAndExecutePendingCall()
+                                result.put("success", exec.initiated)
+                                result.put("used_direct_call", exec.usedDirectCall)
+                                result.put("message", exec.message)
+                                exec.contact?.let {
+                                    serviceScope.launch { _events.emit("📞 ${it.name}: ${it.phoneNumber}") }
+                                }
+                            }
+                            else -> {
+                                when (val prep = caller.prepareCall(contact)) {
+                                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.ReadyForConfirmation -> {
+                                        serviceScope.launch {
+                                            _events.emit("📞 ${prep.contact.name} (${prep.contact.phoneNumber}) — Boss, kya main call laga doon?")
+                                        }
+                                        result.put("success", true)
+                                        result.put("requires_confirmation", true)
+                                        result.put("contact_name", prep.contact.name)
+                                        result.put("phone_number", prep.contact.phoneNumber)
+                                        result.put("message", prep.promptMessage)
+                                    }
+                                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.BlockedEmergency -> {
+                                        result.put("success", false)
+                                        result.put("message", prep.reason)
+                                    }
+                                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.MultipleMatches -> {
+                                        result.put("success", false)
+                                        result.put("message", prep.message)
+                                    }
+                                    is com.jarvis.assistant.automation.calling.CallPrepareOutcome.UnknownContact -> {
+                                        result.put("success", false)
+                                        result.put("message", prep.message)
+                                    }
+                                }
+                            }
                         }
-                        result.put("success", ok)
-                        result.put("message", msg)
                     }
 
                     "set_volume" -> {
@@ -2744,6 +2781,7 @@ class JarvisConversationService : Service() {
 
         val isAwaitingConfirm = app.whatsAppAssistant.hasPendingDraft() ||
             app.instagramVoiceController.hasPendingConfirmation() ||
+            app.smartVoiceCaller.hasPendingCall() ||
             pendingGenericCommand != null
         val isAwaitingDisambig = app.whatsAppAssistant.isAwaitingDisambiguation()
 
@@ -2765,6 +2803,28 @@ class JarvisConversationService : Service() {
 
         // A generic pending confirmation (e.g. an unclear "play X" request) takes
         // priority over a WhatsApp draft confirmation if somehow both are pending.
+        if (cmd is com.jarvis.assistant.automation.command.JarvisCommand.ConfirmAction && app.smartVoiceCaller.hasPendingCall()) {
+            lastHandledCommandText = cleanSpeech
+            hasExecutedCommandInCurrentTurn = true
+            val msg = if (cmd.confirmed) {
+                app.smartVoiceCaller.confirmAndExecutePendingCall().message
+            } else {
+                app.smartVoiceCaller.cancelPendingCall()
+            }
+            announce(msg)
+            if (liveWebSocket?.isSessionReady() != true) {
+                com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                    context = this,
+                    utteranceId = "smart_call_${System.currentTimeMillis()}",
+                    text = msg,
+                    languageCode = "hi",
+                    allowOverMusic = true,
+                    respectDnd = false
+                )
+            }
+            return
+        }
+
         if (cmd is com.jarvis.assistant.automation.command.JarvisCommand.ConfirmAction && app.instagramVoiceController.hasPendingConfirmation()) {
             lastHandledCommandText = cleanSpeech
             hasExecutedCommandInCurrentTurn = true

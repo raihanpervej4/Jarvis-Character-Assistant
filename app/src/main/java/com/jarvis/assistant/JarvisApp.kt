@@ -4,6 +4,7 @@ import android.app.Application
 import com.jarvis.assistant.security.SecurityManager
 import com.jarvis.assistant.audio.BatteryVoiceMonitor
 import com.jarvis.assistant.audio.VoskModelManager
+import com.jarvis.assistant.automation.calling.SmartVoiceCaller
 import com.jarvis.assistant.automation.command.CommandExecutor
 import com.jarvis.assistant.automation.contacts.ContactResolver
 import com.jarvis.assistant.automation.instagram.InstagramVoiceController
@@ -75,6 +76,9 @@ class JarvisApp : Application() {
     lateinit var smartNotificationReaderManager: SmartNotificationReaderManager
         private set
 
+    lateinit var smartVoiceCaller: SmartVoiceCaller
+        private set
+
     lateinit var commandExecutor: CommandExecutor
         private set
 
@@ -100,6 +104,7 @@ class JarvisApp : Application() {
         instagramVoiceController = InstagramVoiceController(this, preferences, phoneControlManager)
         proactiveCompanionManager = ProactiveCompanionManager(this)
         smartNotificationReaderManager = SmartNotificationReaderManager(this)
+        smartVoiceCaller = SmartVoiceCaller(this, contactResolver)
         batteryVoiceMonitor = BatteryVoiceMonitor(this, proactiveCompanionManager.settings)
         batteryVoiceMonitor.start()
         proactiveCompanionManager.syncBackgroundExecution()

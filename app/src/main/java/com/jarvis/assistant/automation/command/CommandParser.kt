@@ -52,7 +52,7 @@ object CommandParser {
 
         // 1. Confirmations & Cancellations (Priority when awaiting confirmation)
         if (isAwaitingConfirmation) {
-            if (clean.matches(Regex("^(yes|yeah|yup|send|send it|post it|confirm|do it|sure|okay|go ahead|please send|haan|haanji|han|kardo|kar do|theek hai|thik hai|hyan|haa|pathiye dao|kore dao|avunu|sare|chey|aamaa|sari|ho|thik ache|thik ahe|kar da).*"))) {
+            if (clean.matches(Regex("^(yes|yeah|yup|send|send it|post it|confirm|do it|sure|okay|go ahead|please send|haan|haanji|han|kardo|kar do|laga do|call laga do|theek hai|thik hai|hyan|haa|pathiye dao|kore dao|avunu|sare|chey|aamaa|sari|ho|thik ache|thik ahe|kar da).*"))) {
                 return ParsedCommandResult(JarvisCommand.ConfirmAction(true), 1.0f, "CONFIRM")
             }
             if (clean.matches(Regex("^(no|nope|cancel|don't|dont|never mind|stop|abort|nahi|na|naa|mat karo|thak|lagbe na|lagbena|bondho|ruko|vaddu|oddu|vendaam|nako|thamba|naahi|mat kara).*"))) {
@@ -351,8 +351,8 @@ object CommandParser {
 
         // D. Cellular Phone Call (SIM / Dialer)
         // Must start with call verb (e.g. "call mom", "dial 9876543210", "make a phone call to dad")
-        val phoneCallRegex = Regex("$prefix(?:make\\s+(?:a\\s+)?(?:phone\\s+)?call\\s+to|phone\\s+call\\s+to|dial|call(?:\\s+to)?)\\s+([a-zA-Z0-9+\\s]+)$", RegexOption.IGNORE_CASE)
-        val phoneCallHinglish = Regex("^([a-zA-Z0-9+\\s]+?)\\s+ko\\s+(?:phone\\s+|call\\s+)?(?:call\\s+karo|call\\s+lagao|phone\\s+karo|phone\\s+lagao)$", RegexOption.IGNORE_CASE)
+        val phoneCallRegex = Regex("$prefix(?:make\\s+(?:a\\s+)?(?:phone\\s+)?call\\s+to|phone\\s+call\\s+to|dial|call(?:\\s+to)?|phone)\\s+([a-zA-Z0-9+\\s]+)$", RegexOption.IGNORE_CASE)
+        val phoneCallHinglish = Regex("^([a-zA-Z0-9+\\s]+?)\\s+(?:ko|ke)\\s+(?:phone\\s+|call\\s+)?(?:call\\s+karo|call\\s+koro|call\\s+lagao|phone\\s+karo|phone\\s+koro|phone\\s+lagao)$", RegexOption.IGNORE_CASE)
         val phoneCallMatch = phoneCallRegex.find(clean) ?: phoneCallHinglish.find(clean)
         if (phoneCallMatch != null && !clean.contains("whatsapp") && !clean.contains("video")) {
             val target = phoneCallMatch.groupValues[1].trim()
