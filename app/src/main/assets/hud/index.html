@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Jarvis Character HUD</title>
+<style>
+  :root{--bg:#f6f6fa;--ink:#16161d;--sub:#6b6b78;--accent:#5b3df5;--glass:rgba(255,255,255,.72)}
+  @media (prefers-color-scheme: dark){:root{--bg:#f6f6fa}}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+  html,body{margin:0;height:100%;background:var(--bg);font-family:Roboto,system-ui,sans-serif;overflow:hidden}
+  #app{position:relative;height:100%;width:100%}
+  header{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 0;display:flex;align-items:center;justify-content:space-between;z-index:5}
+  .glass{background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 6px 18px rgba(0,0,0,.12),inset 0 1px 0 #fff;border-radius:22px}
+  .pill{display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:15px;font-weight:500;color:var(--ink);border:0}
+  .title{text-align:center;line-height:1.1}
+  .title b{font-size:26px;letter-spacing:.5px;color:var(--ink)}
+  .title span{display:block;font-size:15px;color:var(--sub);margin-top:4px}
+  #stage{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 86px);bottom:190px;display:flex;justify-content:center;align-items:flex-end}
+  canvas#c{height:100%;max-width:100%;object-fit:contain}
+  #bubble{position:absolute;right:12px;bottom:230px;max-width:62%;padding:12px 16px;z-index:4;display:flex;gap:12px;align-items:center}
+  #bubble .t1{font-weight:600;font-size:17px;color:var(--ink)}
+  #bubble .t2{font-size:14px;color:#444;max-height:60px;overflow:hidden}
+  .wave{display:flex;gap:3px;align-items:center;height:30px}
+  .wave i{width:3px;background:var(--accent);border-radius:2px;height:8px;transition:height .08s}
+  #dock{position:absolute;left:10px;right:10px;bottom:84px;height:84px;display:flex;align-items:center;justify-content:space-between;padding:0 10px;z-index:5;border-radius:30px}
+  .btn{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;font-weight:500;color:var(--ink);background:none;border:0;padding:8px 0}
+  .btn svg{width:28px;height:28px;fill:currentColor}
+  .btn.on{color:var(--accent)}
+  #mic{width:96px;height:96px;margin-top:-34px;flex:none;border-radius:50%;border:0;background:radial-gradient(circle at 50% 40%,#fff,#e8e2ff 70%);box-shadow:0 0 28px rgba(110,80,255,.55),inset 0 2px 6px #fff;display:flex;align-items:center;justify-content:center}
+  #mic svg{width:44px;height:44px;fill:var(--ink)}
+  #nav{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);height:66px;display:flex;align-items:center;z-index:5}
+  #nav .btn{border-left:1px solid rgba(0,0,0,.25)}
+  #nav .btn:first-child{border-left:0}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button class="glass pill" id="bMenu" style="width:56px;height:56px;border-radius:50%;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" stroke="#16161d" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <div class="title"><b>I AM JARVIS</b><span id="status">Your AI Assistant</span></div>
+    <button class="glass pill" id="bSettings"><svg width="22" height="22" viewBox="0 0 24 24"><path fill="#16161d" d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.2h-4l-.4 2.7a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Settings</button>
+  </header>
+
+  <div id="stage"><canvas id="c"></canvas></div>
+
+  <div id="bubble" class="glass">
+    <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></div>
+    <div><div class="t1">Hey Jarvis</div><div class="t2" id="bubbleText">How can I help you?</div></div>
+  </div>
+
+  <div id="dock" class="glass">
+    <button class="btn" id="bChat"><svg viewBox="0 0 24 24"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 1-2z"/></svg>Chat</button>
+    <button class="btn" id="bShare"><svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2 .8l-7-4a3 3 0 0 0 0-1.6l7-4A3 3 0 1 0 15 5a3 3 0 0 0 .1.8l-7 4a3 3 0 1 0 0 4.4l7.1 4.1A3 3 0 1 0 18 16z"/></svg>Share</button>
+    <button id="mic"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></svg></button>
+    <button class="btn" id="bMute"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg><span id="muteLbl">Mute</span></button>
+    <button class="btn" id="bStart"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><span id="startLbl">Start</span></button>
+  </div>
+
+  <div id="nav" class="glass">
+    <button class="btn" id="nHistory"><svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-2-4.9L14 10h8V2l-3 3A9 9 0 0 0 13 3zm-1 5v5l4 2 .8-1.4-3.3-1.7V8z"/></svg>History</button>
+    <button class="btn on" id="nHome"><svg viewBox="0 0 24 24"><path d="M12 3l10 9h-3v9h-5v-6h-4v6H5v-9H2z"/></svg>Home</button>
+    <button class="btn" id="nAbout"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg>About</button>
+  </div>
+</div>
+
+<script>
+/* ============ সেটিংস (এখানে টিউন করো) ============ */
+const CFG = {
+  img: 'character.png',          // assets/hud/character.png
+  // Exact normalized eye/mouth coordinates for character.png (592x1024)
+  eyeL:  {x:0.588, y:0.0933},
+  eyeR:  {x:0.660, y:0.0933},
+  eyeW:  0.034,
+  eyeH:  0.0095,
+  mouth: {x:0.626, y:0.1274},
+  mouthW: 0.042,
+  mouthH: 0.0155,
+  halfClosed: 0.0,
+  hair:  {y0:0.015, y1:0.195, amp:2.4},
+  coat:  {y0:0.14, y1:0.80, amp:5.2},
+  bodyHalfWidth: 0.14,
+  debug: false
+};
+/* ================================================== */
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const img = new Image(); let W=0,H=0, skin='#f2c9a5', ready=false;
+const off = document.createElement('canvas'), octx = off.getContext('2d');
+
+img.onload = () => {
+  W = img.naturalWidth; H = img.naturalHeight;
+  // ডিসপ্লে সাইজ কমিয়ে পারফরম্যান্স ভালো রাখা
+  const scale = Math.min(1, 900 / H);
+  cv.width = Math.round(W*scale); cv.height = Math.round(H*scale);
+  off.width = cv.width; off.height = cv.height;
+  octx.drawImage(img,0,0,cv.width,cv.height);
+  try{
+    const p = octx.getImageData(Math.round(CFG.eyeL.x*cv.width), Math.round((CFG.eyeL.y-0.03)*cv.height),1,1).data;
+    skin = `rgb(${p[0]},${p[1]},${p[2]})`;
+  }catch(e){}
+  ready = true; requestAnimationFrame(loop);
+};
+img.onerror = () => console.log('character.png পাওয়া যায়নি');
+img.src = CFG.img;
+
+/* ----- অবস্থা ----- */
+let state='idle', level=0, targetLevel=0, bass=0, mid=0, high=0;
+let blink=0, nextBlink=performance.now()+2500, blinkStart=0;
+
+window.setOrbState = (s, lv) => {
+  state=(s||'idle').toLowerCase(); targetLevel = lv||0;
+  const st={idle:'Your AI Assistant',listening:'Listening...',thinking:'Thinking...',speaking:'Speaking...'};
+  document.getElementById('status').textContent = st[state]||'Your AI Assistant';
+};
+window.updateState = window.setOrbState;
+window.setAudioLevel = v => { targetLevel = v; };
+window.setAudioFrequency = (amp,pitch,b,m,h) => { targetLevel=amp; bass=b; mid=m; high=h; };
+window.setConnectionStatus = s => {};  window.updateConnectionStatus = window.setConnectionStatus;
+window.setLiveTime = t => {};          window.updateLiveTime = window.setLiveTime;
+window.setPowerState = on => { document.getElementById('startLbl').textContent = on?'Stop':'Start'; };
+window.updatePowerState = window.setPowerState;
+window.setMicMuted = m => { document.getElementById('muteLbl').textContent = m?'Unmute':'Mute'; };
+window.updateMicMuted = window.setMicMuted;
+window.setScreenShareState = s => { document.getElementById('bShare').classList.toggle('on', !!s); };
+window.updateScreenShareState = window.setScreenShareState;
+window.updateLiveUserTranscript = t => { if(t) document.getElementById('bubbleText').textContent = t; };
+window.updateLiveAssistantResponse = t => { if(t) document.getElementById('bubbleText').textContent = t; };
+window.finalizeLiveTurn = () => {};
+window.syncChatTurns = () => {};
+
+/* ----- মূল অ্যানিমেশন ----- */
+const smooth = (a,b,x) => { const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); };
+const STRIP = 6, SEG = 14;
+
+function drawSwaying(t){
+  const w=cv.width, h=cv.height;
+  ctx.clearRect(0,0,w,h);
+  const cx = 0.5*w; // শরীরের কেন্দ্র
+  const bodyHalf = CFG.bodyHalfWidth*w;
+  for(let y=0;y<h;y+=STRIP){
+    const fy=y/h;
+    const hairW = (fy>=CFG.hair.y0 && fy<=CFG.hair.y1) ? 1 : 0;
+    const coatW = smooth(CFG.coat.y0,CFG.coat.y0+0.12,fy)*(1-smooth(CFG.coat.y1-0.05,CFG.coat.y1+0.03,fy));
+    // নিচের দিকে কাপড় বেশি দোলে
+    const coatGrow = 0.35 + 0.65*smooth(CFG.coat.y0,CFG.coat.y1,fy);
+    for(let x=0;x<w;x+=SEG){
+      const mx = x+SEG/2, dx = Math.abs(mx-cx);
+      const edge = smooth(bodyHalf, bodyHalf+w*0.18, dx);       // মাঝে 0, পাশে 1
+      let ox=0, oy=0;
+      // চুল: মাথার চারপাশে হালকা
+      if(hairW){
+        const hw = smooth(w*0.04, w*0.16, dx) * 0.9 + 0.15;
+        ox += Math.sin(t*1.3 + fy*9 + mx*0.01) * CFG.hair.amp * hw * (0.6+fy*3);
+      }
+      // কোট/কাপড়: বাতাসে দুলুনি
+      if(coatW>0 && edge>0){
+        const side = (mx<cx)?-1:1;
+        ox += (Math.sin(t*1.1 + fy*5 + mx*0.012)*0.7 + Math.sin(t*0.6 + fy*2.4)*0.3)
+              * CFG.coat.amp * coatW * coatGrow * edge * (0.8+0.2*side*Math.sin(t*0.5));
+        oy += Math.sin(t*0.9 + mx*0.02)*0.8*coatW*edge;
+      }
+      ctx.drawImage(off, x, y, SEG, STRIP, x+ox, y+oy, SEG+0.6, STRIP+0.6);
+    }
+  }
+}
+
+function drawEyes(t){
+  const w=cv.width, h=cv.height;
+  // ব্লিংক টাইমার
+  const now=performance.now();
+  if(now>nextBlink && !blinkStart){ blinkStart=now; }
+  if(blinkStart){
+    const p=(now-blinkStart)/160;
+    blink = p<0.5 ? p*2 : Math.max(0,2-p*2);
+    if(p>=1){ blink=0; blinkStart=0; nextBlink=now+2200+Math.random()*3200; }
+  }
+  const close = Math.min(1, CFG.halfClosed + blink*(1-CFG.halfClosed));
+  [CFG.eyeL,CFG.eyeR].forEach(e=>{
+    const ex=e.x*w, ey=e.y*h, ew=CFG.eyeW*w, eh=CFG.eyeH*h;
+    const ch = eh*2*close;                      // ঢাকা অংশের উচ্চতা
+    ctx.fillStyle=skin;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey-eh+ch/2, ew/2, Math.max(0.1,ch/2), 0, 0, Math.PI*2);
+    ctx.fill();
+    // চোখের পাতার রেখা
+    ctx.strokeStyle='rgba(60,35,25,.75)'; ctx.lineWidth=Math.max(1,w*0.003);
+    ctx.beginPath(); ctx.moveTo(ex-ew/2,ey-eh+ch); ctx.quadraticCurveTo(ex,ey-eh+ch+eh*0.35,ex+ew/2,ey-eh+ch); ctx.stroke();
+  });
+}
+
+let mouthOpen=0, mouthWide=0.5;
+function drawMouth(t){
+  const w=cv.width, h=cv.height;
+  const speaking = state==='speaking';
+  // স্পিকিং হলে অডিও লেভেলে মুখ খুলবে; না হলে বন্ধ
+  const tgt = speaking ? Math.min(1, level*1.6 + 0.05*Math.abs(Math.sin(t*14))*level) : 0;
+  mouthOpen += (tgt-mouthOpen)*0.45;
+  const tw = speaking ? (0.45 + Math.min(.5, high*0.9) - Math.min(.3, bass*0.4)) : 0.5;
+  mouthWide += (tw-mouthWide)*0.3;
+  if(mouthOpen<0.04) return;                     // প্রায় বন্ধ = আসল আঁকা মুখই থাকুক
+  const mx=CFG.mouth.x*w, my=CFG.mouth.y*h;
+  const mw=CFG.mouthW*w*(0.7+mouthWide*0.6);
+  const mh=CFG.mouthH*h*mouthOpen;
+  // ভেতরের অন্ধকার
+  ctx.fillStyle='#4a1a1a';
+  ctx.beginPath(); ctx.ellipse(mx,my+mh*0.35,mw/2,Math.max(1,mh/2),0,0,Math.PI*2); ctx.fill();
+  // উপরের দাঁত (বেশি খুললে)
+  if(mouthOpen>0.35){
+    ctx.fillStyle='#f4efe9';
+    ctx.beginPath(); ctx.ellipse(mx,my+mh*0.05,mw*0.4,mh*0.16,0,0,Math.PI*2); ctx.fill();
+  }
+  // জিভ
+  ctx.fillStyle='#b5504f';
+  ctx.beginPath(); ctx.ellipse(mx,my+mh*0.7,mw*0.28,mh*0.22,0,0,Math.PI*2); ctx.fill();
+}
+
+function drawDebug(){
+  if(!CFG.debug) return;
+  const w=cv.width,h=cv.height; ctx.fillStyle='rgba(255,0,0,.8)';
+  [CFG.eyeL,CFG.eyeR,CFG.mouth].forEach(p=>ctx.fillRect(p.x*w-3,p.y*h-3,6,6));
+}
+
+const bars=[...document.querySelectorAll('#wave i')];
+function loop(ts){
+  if(!ready) return;
+  const t=ts/1000;
+  level += (targetLevel-level)*0.5;
+  drawSwaying(t); drawEyes(t); drawMouth(t); drawDebug();
+  bars.forEach((b,i)=>{ b.style.height=(8+ (state==='idle'?2:level*26*(0.5+0.5*Math.sin(t*9+i*1.3)) + 4)) + 'px'; });
+  // হালকা শ্বাস-প্রশ্বাস (শরীর জায়গায় থাকবে, শুধু খুব সামান্য)
+  cv.style.transform = `translateY(${Math.sin(t*1.2)*1.2}px)`;
+  requestAnimationFrame(loop);
+}
+
+/* ----- বাটন -> Android ----- */
+const B = n => () => { if(window.JarvisBridge && window.JarvisBridge[n]) window.JarvisBridge[n](); };
+const bind = (id,fn)=>document.getElementById(id).addEventListener('click',fn);
+bind('bSettings',B('onSettingsClicked')); bind('bMenu',B('onSettingsClicked'));
+bind('bChat',B('onHistoryClicked'));      bind('nHistory',B('onHistoryClicked'));
+bind('bShare',B('onScreenShareClicked'));
+bind('mic',B('onMicClicked'));            bind('bMute',B('onMicClicked'));
+bind('bStart',B('onPowerClicked'));
+bind('nAbout',B('onSettingsClicked'));
+</script>
+</body>
+</html>
