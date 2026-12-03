@@ -1,6 +1,13 @@
-# JARVIS Voice Assistant
+# JARVIS Voice Assistant (Raihan Official 7 Edition)
 
-An Android voice assistant built with Kotlin, Gemini Live, on-device voice components, accessibility automation, screen capture, and a native Android UI.
+An Android voice assistant built with Kotlin, Gemini Live, on-device voice components, accessibility automation, screen capture, WhatsApp/Instagram automation, Smart Companion, Smart Notification Reader, Smart Voice Calling, and a native Android UI.
+
+## Download APK
+
+- **Latest Release APK (Direct Download):** [Download Jarvis-Character-Debug.apk](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
+- **All GitHub Releases:** [GitHub Releases Page](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases)
+
+*(Note: GitHub blocks individual Git commits larger than 100 MB, so the ~102 MB APK is hosted cleanly under GitHub Releases above.)*
 
 ## Project status
 
