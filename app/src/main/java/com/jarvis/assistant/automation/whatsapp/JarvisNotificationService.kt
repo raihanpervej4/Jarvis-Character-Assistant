@@ -50,9 +50,13 @@ class JarvisNotificationService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         if (sbn == null) return
+        val app = application as? JarvisApp ?: return
+        // Quietly store recent notifications for Smart Notification Reader (never speaks automatically)
+        app.smartNotificationReaderManager.onNotificationPosted(sbn)
+
         if (sbn.packageName !in WHATSAPP_PACKAGES) return
 
-        val manager = (application as? JarvisApp)?.whatsAppAutomationManager ?: return
+        val manager = app.whatsAppAutomationManager
         val notification = sbn.notification ?: return
 
         // Ignore summary group banners, ongoing calls, and transient status notifications

@@ -124,6 +124,9 @@ object CommandParser {
         // 3f. Voice-Controlled Instagram Automation (Bengali, Hindi, Hinglish, English)
         parseInstagramCommand(clean)?.let { return it }
 
+        // 3g. Smart Notification Reader (Hindi, Hinglish, Bengali, English)
+        parseSmartNotificationCommand(clean)?.let { return it }
+
         // 4. Brightness Controls (Strict Anchoring)
         val levelWords = "(\\d{1,3}|zero|mute|min|minimum|lowest|silence|nil|off|ten|twenty|twenty five|quarter|thirty|forty|fifty|half|sixty|seventy|seventy five|eighty|ninety|hundred|full|max|maximum|highest)"
         val brightnessPattern = Regex("$prefix(?:set|make|turn|put|bring)?\\s*(?:the\\s+)?(?:screen\\s+)?brightness\\s*(?:to|at|is|=)?\\s*$levelWords\\s*%?$")
@@ -615,6 +618,32 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.InstagramAction("open_instagram"), 0.97f, "IG_OPEN")
         }
 
+        return null
+    }
+
+    private fun parseSmartNotificationCommand(clean: String): ParsedCommandResult? {
+        val asksNotifications = (clean.contains("notification") || clean.contains("notifications") ||
+            clean.contains("নোটিফিকেশন") || clean.contains("नोटिफिकेशन") ||
+            (clean.contains("message aaya") && (clean.contains("phone") || clean.contains("mere"))))
+        if (!asksNotifications) return null
+
+        if (clean.contains("clear") || clean.contains("delete history") || clean.contains("saaf") || clean.contains("হিস্ট্রি ক্লিয়ার")) {
+            return ParsedCommandResult(JarvisCommand.SmartNotificationAction("clear_history", userSpeech = clean), 0.96f, "NOTIF_CLEAR")
+        }
+
+        val apps = listOf("whatsapp", "instagram", "telegram", "gmail", "messenger", "messages")
+        val targetApp = apps.firstOrNull { clean.contains(it) }
+        if (targetApp != null && (clean.contains("read") || clean.contains("padh") || clean.contains("sunao") || clean.contains("shunao") || clean.contains("poro"))) {
+            return ParsedCommandResult(JarvisCommand.SmartNotificationAction("read_app", targetFilter = targetApp, userSpeech = clean), 0.96f, "NOTIF_READ_APP")
+        }
+
+        if (clean.contains("kya") || clean.contains("what") || clean.contains("which") || clean.contains("kon") ||
+            clean.contains("amar ki") || clean.contains("esheche") || clean.contains("eseche") ||
+            clean.contains("check") || clean.contains("did i receive") || clean.contains("aaya") ||
+            clean.contains("show") || clean.contains("bolo") || clean.contains("read")
+        ) {
+            return ParsedCommandResult(JarvisCommand.SmartNotificationAction("summary", userSpeech = clean), 0.97f, "NOTIF_SUMMARY")
+        }
         return null
     }
 

@@ -156,6 +156,27 @@ class SettingsFragment : Fragment() {
             binding.tvSmartCompanionBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
             binding.tvSmartCompanionSubtitle.text = "OFF • Auto Speaking paused"
         }
+
+        // Smart Notification Reader status
+        val readerMgr = JarvisApp.instance.smartNotificationReaderManager
+        val readerEnabled = readerMgr.store.isReaderEnabled
+        val readerListenerOk = com.jarvis.assistant.util.PermissionHelper.isNotificationListenerEnabled(requireContext())
+        if (readerEnabled && readerListenerOk) {
+            binding.tvNotificationReaderBadge.text = "ON"
+            binding.tvNotificationReaderBadge.setTextColor(Color.parseColor("#10B981"))
+            binding.tvNotificationReaderBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            binding.tvNotificationReaderSubtitle.text = "Active • Reads WhatsApp, IG, Telegram & Gmail on request"
+        } else if (readerEnabled) {
+            binding.tvNotificationReaderBadge.text = "SETUP"
+            binding.tvNotificationReaderBadge.setTextColor(Color.parseColor("#F59E0B"))
+            binding.tvNotificationReaderBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvNotificationReaderSubtitle.text = "Tap to grant Notification Access"
+        } else {
+            binding.tvNotificationReaderBadge.text = "OFF"
+            binding.tvNotificationReaderBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+            binding.tvNotificationReaderBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvNotificationReaderSubtitle.text = "OFF • Tap to turn on & view history"
+        }
     }
 
     private fun setupClickListeners() {
@@ -195,6 +216,10 @@ class SettingsFragment : Fragment() {
 
         binding.rowSmartCompanion.setOnClickListener {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.companion.SmartCompanionActivity::class.java))
+        }
+
+        binding.rowNotificationReader.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.notifications.SmartNotificationReaderActivity::class.java))
         }
 
         // Section 2: System & Intelligence Data

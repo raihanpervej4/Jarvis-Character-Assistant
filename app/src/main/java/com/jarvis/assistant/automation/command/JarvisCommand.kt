@@ -37,4 +37,9 @@ sealed class JarvisCommand {
         val topic: String = "",
         val confirmed: Boolean = false
     ) : JarvisCommand()
+    data class SmartNotificationAction(
+        val action: String,
+        val targetFilter: String = "",
+        val userSpeech: String = ""
+    ) : JarvisCommand()
 }

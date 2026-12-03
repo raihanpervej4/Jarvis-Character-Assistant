@@ -343,6 +343,26 @@ class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 2e. smart_notification_reader
+                        put(JSONObject().apply {
+                            put("name", "smart_notification_reader")
+                            put("description", "Checks and reads recent phone notifications (WhatsApp, Instagram, Telegram, Gmail, etc.) ONLY when the user asks (e.g. 'kya notification aaya hai?', 'mere phone mein kya message aaya?', 'What notifications did I receive?', 'Amar ki notification esheche?'). Never performs actions or sends replies without permission.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Use \"summary\" when user asks what notifications arrived; \"read_app\" when user picks an app/sender or says yes/padho to hear details; \"read_all\" to read all summarized notifications; \"cancel\" if user declines.")
+                                    })
+                                    put("target_filter", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional app name (WhatsApp, Instagram, Telegram, Gmail) or sender name chosen by the user.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
+                            })
+                        })
+
                         // 3. search_in_chrome
                         put(JSONObject().apply {
                             put("name", "search_in_chrome")

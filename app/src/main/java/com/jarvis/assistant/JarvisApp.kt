@@ -7,6 +7,7 @@ import com.jarvis.assistant.audio.VoskModelManager
 import com.jarvis.assistant.automation.command.CommandExecutor
 import com.jarvis.assistant.automation.contacts.ContactResolver
 import com.jarvis.assistant.automation.instagram.InstagramVoiceController
+import com.jarvis.assistant.automation.notifications.SmartNotificationReaderManager
 import com.jarvis.assistant.automation.phone.PhoneControlManager
 import com.jarvis.assistant.automation.whatsapp.WhatsAppAssistant
 import com.jarvis.assistant.automation.whatsapp.WhatsAppAutomationManager
@@ -71,6 +72,9 @@ class JarvisApp : Application() {
     lateinit var proactiveCompanionManager: ProactiveCompanionManager
         private set
 
+    lateinit var smartNotificationReaderManager: SmartNotificationReaderManager
+        private set
+
     lateinit var commandExecutor: CommandExecutor
         private set
 
@@ -95,6 +99,7 @@ class JarvisApp : Application() {
         whatsAppAutomationManager = WhatsAppAutomationManager(this, preferences)
         instagramVoiceController = InstagramVoiceController(this, preferences, phoneControlManager)
         proactiveCompanionManager = ProactiveCompanionManager(this)
+        smartNotificationReaderManager = SmartNotificationReaderManager(this)
         batteryVoiceMonitor = BatteryVoiceMonitor(this, proactiveCompanionManager.settings)
         batteryVoiceMonitor.start()
         proactiveCompanionManager.syncBackgroundExecution()

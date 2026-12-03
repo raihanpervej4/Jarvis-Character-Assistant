@@ -1882,6 +1882,19 @@ class JarvisConversationService : Service() {
                         result.put("message", res.message)
                     }
 
+                    "smart_notification_reader" -> {
+                        val readerAction = args.optString("action", "summary").trim()
+                        val targetFilter = args.optString("target_filter", "").trim()
+                        val resp = app.smartNotificationReaderManager.handleVoiceRequest(
+                            action = readerAction,
+                            targetFilter = targetFilter,
+                            userUtterance = currentTurnUserText.toString().trim()
+                        )
+                        result.put("success", resp.success)
+                        result.put("awaiting_selection", resp.awaitingSelectionOrConfirm)
+                        result.put("message", resp.spokenText)
+                    }
+
                     "open_website" -> {
                         val targetUrls = mutableListOf<String>()
                         val jsonUrls = args.optJSONArray("urls")
@@ -2688,6 +2701,47 @@ class JarvisConversationService : Service() {
         if (hasExecutedCommandInCurrentTurn || cleanSpeech == lastHandledCommandText) return
 
         val app = application as? JarvisApp ?: return
+        if (app.smartNotificationReaderManager.isAwaitingReadSelection()) {
+            val lower = cleanSpeech.lowercase(Locale.ROOT)
+            val chosenApp = listOf("whatsapp", "instagram", "telegram", "gmail", "messenger").firstOrNull { lower.contains(it) }
+            val cancelWords = setOf("no", "na", "nahi", "cancel", "lagbe na", "thak", "mat padho")
+            val yesWords = setOf("yes", "haan", "han", "hyan", "padho", "sunao", "shunao", "poro", "read", "read it")
+            val allWords = setOf("all", "sab", "sob", "read all", "sab sunao", "sob shunao")
+            when {
+                cancelWords.any { lower == it || lower.startsWith("$it ") } -> {
+                    lastHandledCommandText = cleanSpeech
+                    hasExecutedCommandInCurrentTurn = true
+                    executeDetectedCommand(
+                        com.jarvis.assistant.automation.command.JarvisCommand.SmartNotificationAction("cancel", userSpeech = cleanSpeech),
+                        cleanSpeech
+                    )
+                    return
+                }
+                allWords.any { lower.contains(it) } -> {
+                    lastHandledCommandText = cleanSpeech
+                    hasExecutedCommandInCurrentTurn = true
+                    executeDetectedCommand(
+                        com.jarvis.assistant.automation.command.JarvisCommand.SmartNotificationAction("read_all", userSpeech = cleanSpeech),
+                        cleanSpeech
+                    )
+                    return
+                }
+                chosenApp != null || yesWords.any { lower == it || lower.contains(it) } -> {
+                    lastHandledCommandText = cleanSpeech
+                    hasExecutedCommandInCurrentTurn = true
+                    executeDetectedCommand(
+                        com.jarvis.assistant.automation.command.JarvisCommand.SmartNotificationAction(
+                            action = "read_app",
+                            targetFilter = chosenApp ?: "latest",
+                            userSpeech = cleanSpeech
+                        ),
+                        cleanSpeech
+                    )
+                    return
+                }
+            }
+        }
+
         val isAwaitingConfirm = app.whatsAppAssistant.hasPendingDraft() ||
             app.instagramVoiceController.hasPendingConfirmation() ||
             pendingGenericCommand != null

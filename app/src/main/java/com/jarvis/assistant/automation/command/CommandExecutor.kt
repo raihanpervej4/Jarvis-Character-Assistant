@@ -88,6 +88,16 @@ class CommandExecutor(
                     confirmed = command.confirmed
                 ).message
             }
+            is JarvisCommand.SmartNotificationAction -> {
+                val reader = com.jarvis.assistant.JarvisApp.instance.smartNotificationReaderManager
+                val resp = reader.handleVoiceRequest(
+                    action = command.action,
+                    targetFilter = command.targetFilter,
+                    userUtterance = command.userSpeech
+                )
+                reader.speakInIndianFemaleVoice(resp.spokenText, resp.languageCode)
+                resp.spokenText
+            }
             is JarvisCommand.ConfirmAction -> {
                 if (command.confirmed) {
                     whatsappAssistant.confirmAndSend()
