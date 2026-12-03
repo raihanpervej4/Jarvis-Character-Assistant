@@ -1865,58 +1865,60 @@ class JarvisConversationService : Service() {
                             targetUrls.add("https://www.google.com/search?q=${Uri.encode(query)}")
                         }
                         val primaryUrl = targetUrls.firstOrNull() ?: ""
-                        if (targetUrls.size == 1) {
-                            val socialTarget = com.jarvis.assistant.automation.social.OwnerSocialLinks.fromUrl(primaryUrl)
-                            if (socialTarget != null) {
-                                hasExecutedPublicSocialCommandInTurn = true
-                                val ok = app.phoneControlManager.openSocialPlatform(socialTarget)
-                                result.put("success", ok)
-                                result.put(
-                                    "message",
-                                    if (ok) "Opened ${socialTarget.displayName}."
-                                    else "Could not open ${socialTarget.displayName}."
-                                )
-                                return@launch
-                            }
-                        }
-                        if (targetUrls.any { it.contains("flow.google", ignoreCase = true) } && isFlowCreationIntent(autonomousTaskGoal)) {
-                            isGoogleFlowCreationTask = true
-                        }
-                        val a11y = com.jarvis.assistant.automation.accessibility.JarvisAccessibilityService.instance
-                        val currentPkg = a11y?.getActiveRootNode()?.packageName?.toString() ?: ""
-                        val isAlreadyInBrowser = currentPkg.contains("chrome", ignoreCase = true) || currentPkg.contains("browser", ignoreCase = true)
-                        val now = System.currentTimeMillis()
-
-                        // ANTI-RELOAD LOOP GUARD: If Chrome is ALREADY in foreground and website was launched within 20 seconds,
-                        // do NOT re-fire Intent to reload Chrome! Give Chrome time to render and inspect the screen!
-                        if (isAlreadyInBrowser && primaryUrl.isNotBlank() && lastOpenedWebUrl == primaryUrl && (now - lastOpenedWebTime < 20_000L)) {
-                            Log.i("JarvisService", "open_website: already on $primaryUrl in Chrome. Suppressing redundant reload.")
-                            val orchestrator = com.jarvis.assistant.vision.VisualTaskOrchestrator.getInstance()
-                            val (_, summary) = waitForWebDestination(orchestrator, primaryUrl)
-                            result.put("success", true)
-                            result.put("message", "Already on $primaryUrl in Chrome. The web page is currently loading/open on screen. DO NOT call open_website again! Look at current_screen_elements or video feed to type prompt or click buttons.")
-                            if (summary.isNotBlank()) result.put("current_screen_elements", summary)
+                        val socialTarget = if (targetUrls.size == 1) {
+                            com.jarvis.assistant.automation.social.OwnerSocialLinks.fromUrl(primaryUrl)
                         } else {
-                            if (primaryUrl.isNotBlank()) {
-                                lastOpenedWebUrl = primaryUrl
-                                lastOpenedWebTime = now
-                            }
-                            val ok = executeSerializedTaskMutation("open-urls") {
-                                app.phoneControlManager.openUrlsInChromeTabs(targetUrls)
-                            }
+                            null
+                        }
+                        if (socialTarget != null) {
+                            hasExecutedPublicSocialCommandInTurn = true
+                            val ok = app.phoneControlManager.openSocialPlatform(socialTarget)
                             result.put("success", ok)
-                            if (ok) {
-                                result.put("message", if (targetUrls.size > 1) "Opened ${targetUrls.size} websites in separate Chrome tabs: ${targetUrls.joinToString(", ")}." else "Opened ${targetUrls.firstOrNull() ?: "website"} in Chrome.")
+                            result.put(
+                                "message",
+                                if (ok) "Opened ${socialTarget.displayName}."
+                                else "Could not open ${socialTarget.displayName}."
+                            )
+                        } else {
+                            if (targetUrls.any { it.contains("flow.google", ignoreCase = true) } && isFlowCreationIntent(autonomousTaskGoal)) {
+                                isGoogleFlowCreationTask = true
+                            }
+                            val a11y = com.jarvis.assistant.automation.accessibility.JarvisAccessibilityService.instance
+                            val currentPkg = a11y?.getActiveRootNode()?.packageName?.toString() ?: ""
+                            val isAlreadyInBrowser = currentPkg.contains("chrome", ignoreCase = true) || currentPkg.contains("browser", ignoreCase = true)
+                            val now = System.currentTimeMillis()
+
+                            // ANTI-RELOAD LOOP GUARD: If Chrome is ALREADY in foreground and website was launched within 20 seconds,
+                            // do NOT re-fire Intent to reload Chrome! Give Chrome time to render and inspect the screen!
+                            if (isAlreadyInBrowser && primaryUrl.isNotBlank() && lastOpenedWebUrl == primaryUrl && (now - lastOpenedWebTime < 20_000L)) {
+                                Log.i("JarvisService", "open_website: already on $primaryUrl in Chrome. Suppressing redundant reload.")
                                 val orchestrator = com.jarvis.assistant.vision.VisualTaskOrchestrator.getInstance()
-                                val (destinationReady, summary) = waitForWebDestination(orchestrator, primaryUrl)
-                                if (summary.isNotBlank()) {
-                                    result.put("current_screen_elements", summary)
-                                }
-                                if (!destinationReady) {
-                                    result.put("message", "Navigation was requested, but Chrome has not confirmed the destination page yet. Wait and inspect before acting.")
-                                }
+                                val (_, summary) = waitForWebDestination(orchestrator, primaryUrl)
+                                result.put("success", true)
+                                result.put("message", "Already on $primaryUrl in Chrome. The web page is currently loading/open on screen. DO NOT call open_website again! Look at current_screen_elements or video feed to type prompt or click buttons.")
+                                if (summary.isNotBlank()) result.put("current_screen_elements", summary)
                             } else {
-                                result.put("message", "Could not open the requested websites.")
+                                if (primaryUrl.isNotBlank()) {
+                                    lastOpenedWebUrl = primaryUrl
+                                    lastOpenedWebTime = now
+                                }
+                                val ok = executeSerializedTaskMutation("open-urls") {
+                                    app.phoneControlManager.openUrlsInChromeTabs(targetUrls)
+                                }
+                                result.put("success", ok)
+                                if (ok) {
+                                    result.put("message", if (targetUrls.size > 1) "Opened ${targetUrls.size} websites in separate Chrome tabs: ${targetUrls.joinToString(", ")}." else "Opened ${targetUrls.firstOrNull() ?: "website"} in Chrome.")
+                                    val orchestrator = com.jarvis.assistant.vision.VisualTaskOrchestrator.getInstance()
+                                    val (destinationReady, summary) = waitForWebDestination(orchestrator, primaryUrl)
+                                    if (summary.isNotBlank()) {
+                                        result.put("current_screen_elements", summary)
+                                    }
+                                    if (!destinationReady) {
+                                        result.put("message", "Navigation was requested, but Chrome has not confirmed the destination page yet. Wait and inspect before acting.")
+                                    }
+                                } else {
+                                    result.put("message", "Could not open the requested websites.")
+                                }
                             }
                         }
                     }
