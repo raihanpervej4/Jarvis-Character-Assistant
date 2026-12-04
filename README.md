@@ -4,10 +4,21 @@ An Android voice assistant built with Kotlin, Gemini Live, on-device voice compo
 
 ## Download APK
 
-- **Latest Release APK (Direct Download):** [Download Jarvis-Character-Debug.apk](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
+- **Latest Release APK (Direct Download):** [Download Jarvis-Character-Debug.apk (Build #10)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
 - **All GitHub Releases:** [GitHub Releases Page](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases)
 
-*(Note: GitHub blocks individual Git commits larger than 100 MB, so the ~102 MB APK is hosted cleanly under GitHub Releases above.)*
+### All JARVIS APK Builds on GitHub
+
+| Release | Included Features | Download |
+| --- | --- | --- |
+| **Build #10 (Latest)** | Smart Voice Calling + Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-10/Jarvis-Character-Debug.apk) |
+| **Build #9** | Smart Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-9/Jarvis-Character-Debug.apk) |
+| **Build #8** | Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation (1st compiled build) | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-8/Jarvis-Character-Debug.apk) |
+| **Build #5** | Raihan Official 7 rebranding + Social Media Voice Commands (Telegram, YouTube, Instagram) | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-5/Jarvis-Character-Debug.apk) |
+| **Build #3** | Reference UI + Animated Character Mesh + AudioTrack Lip-Sync | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-3/Jarvis-Character-Debug.apk) |
+| **Local Dec 3** | Earlier local Lip-Sync & Avatar Debug APK build | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/local-dec03-lipsync/Jarvis-Local-Dec03-Debug.apk) |
+
+*(Note: GitHub blocks individual Git commits larger than 100 MB, so all ~102 MB `.apk` builds are hosted cleanly under GitHub Releases above.)*
 
 ## Project status
 
