@@ -530,8 +530,15 @@ object CommandParser {
             var app = openMatch.groupValues[1].trim()
             app = app.replace(Regex("(?i)\\s+(app|application|please|for me|now)$"), "").trim()
             val nonAppWords = listOf("door", "window", "gate", "bottle", "box", "bag", "something", "anything", "background", "tab", "website", "site", "lock", "phone", "screen", "mobile")
+            val nativeAndroidApps = setOf(
+                "telegram", "tg", "whatsapp", "instagram", "insta", "youtube", "yt",
+                "facebook", "fb", "messenger", "spotify", "snapchat", "twitter", "x",
+                "gmail", "chrome", "chatgpt", "gemini", "canva", "netflix",
+                "amazon", "flipkart", "pinterest", "reddit", "linkedin"
+            )
+            val isNativeApp = nativeAndroidApps.contains(app.lowercase(Locale.ROOT))
             val isWebDomain = app.contains(".com") || app.contains(".dev") || app.contains(".org") ||
-                    app.contains(".net") || app.contains(".io") || DomainNormalizer.isKnownWebAlias(app)
+                    app.contains(".net") || app.contains(".io") || (!isNativeApp && DomainNormalizer.isKnownWebAlias(app))
             if (app.isNotBlank() && !nonAppWords.contains(app.lowercase(Locale.ROOT)) && !isWebDomain) {
                 return ParsedCommandResult(JarvisCommand.OpenApp(app), 0.95f, "OPEN_APP")
             }
