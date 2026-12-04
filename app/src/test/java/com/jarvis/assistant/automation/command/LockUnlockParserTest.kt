@@ -38,8 +38,10 @@ class LockUnlockParserTest {
 
     @Test
     fun doesNotHijackRegularAppOpening() {
-        val res = CommandParser.parse("open instagram")
-        assertEquals(JarvisCommand.OpenApp("instagram"), res.command)
+        val spotifyRes = CommandParser.parse("open spotify")
+        assertEquals(JarvisCommand.OpenApp("spotify"), spotifyRes.command)
+        val igRes = CommandParser.parse("open instagram")
+        assertEquals(JarvisCommand.InstagramAction("open_instagram"), igRes.command)
         val tgRes = CommandParser.parse("Telegram kholo")
         assertEquals(JarvisCommand.OpenApp("telegram"), tgRes.command)
     }
