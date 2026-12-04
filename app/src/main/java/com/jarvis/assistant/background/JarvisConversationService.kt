@@ -296,6 +296,9 @@ class JarvisConversationService : Service() {
     private val autonomousAudioLock = Any()
     private val autonomousAudioBuffer = mutableListOf<ByteArray>()
     private var autonomousAudioBufferBytes = 0
+    private val elevenFallbackLock = Any()
+    private val elevenFallbackAudioBuffer = mutableListOf<ByteArray>()
+    private var elevenFallbackAudioBufferBytes = 0
     private val autonomousSpokenFingerprints = mutableListOf<String>()
     private var autonomousSpokenUpdateCount = 0
     @Volatile
@@ -843,6 +846,10 @@ class JarvisConversationService : Service() {
                                     autonomousAudioBuffer.clear()
                                     autonomousAudioBufferBytes = 0
                                 }
+                                synchronized(elevenFallbackLock) {
+                                    elevenFallbackAudioBuffer.clear()
+                                    elevenFallbackAudioBufferBytes = 0
+                                }
                                 autonomousStepCount = 0
                                 autonomousLoopJob?.cancel()
                                 autonomousLoopJob = null
@@ -891,8 +898,14 @@ class JarvisConversationService : Service() {
                                 it.isElevenLabsReady() && it.elevenLabsLiveEnabled
                             } == true
                             if (elevenReady) {
-                                // Mute Gemini built-in PCM voice when ElevenLabs Live Voice is active;
-                                // the completed transcript is spoken via ElevenLabs in onTurnCompleted().
+                                // Buffer Gemini PCM chunks per turn so if ElevenLabs fails/times out or returns 402,
+                                // Jarvis replays Gemini's real voice immediately instead of going silent.
+                                synchronized(elevenFallbackLock) {
+                                    if (elevenFallbackAudioBufferBytes + pcmData.size <= 2_000_000) {
+                                        elevenFallbackAudioBuffer += pcmData.copyOf()
+                                        elevenFallbackAudioBufferBytes += pcmData.size
+                                    }
+                                }
                                 return
                             }
                             if (audioChunksReceivedInTurn % 25 == 1) {
@@ -1012,6 +1025,10 @@ class JarvisConversationService : Service() {
                                     autonomousAudioBuffer.clear()
                                     autonomousAudioBufferBytes = 0
                                 }
+                                synchronized(elevenFallbackLock) {
+                                    elevenFallbackAudioBuffer.clear()
+                                    elevenFallbackAudioBufferBytes = 0
+                                }
                                 cancelAllActiveTools()
                                 if (userTurnInProgress && !isExplicitContinuationUtterance(currentTurnUserText.toString())) {
                                     autonomousTaskGoal = ""
@@ -1068,37 +1085,81 @@ class JarvisConversationService : Service() {
                             } else if (isAutonomousTaskRunning && assistantTurnText.isNotBlank()) {
                                 rememberAutonomousSpokenUpdate(assistantTurnText)
                             }
-                            audioPlayer?.notifyTurnComplete()
                             val elevenLiveActive = (application as? JarvisApp)?.preferences?.let {
                                 it.isElevenLabsReady() && it.elevenLabsLiveEnabled
                             } == true
-                            if (elevenLiveActive && assistantTurnText.isNotBlank() && !isAutonomousContinuationTurn) {
-                                val textToSpeak = assistantTurnText
-                                serviceScope.launch(Dispatchers.IO) {
-                                    val spoken = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.speakBlocking(
-                                        context = this@JarvisConversationService,
-                                        text = textToSpeak,
-                                        allowOverMusic = true,
-                                        respectDnd = false,
-                                        bypassCallGuard = true,
-                                        onStart = { setConversationState(ConversationState.SPEAKING) },
-                                        onComplete = {
-                                            if (_conversationState.value == ConversationState.SPEAKING) {
-                                                setConversationState(if (_isSessionOn.value) ConversationState.LISTENING else ConversationState.IDLE)
+                            val fallbackPcmChunks = synchronized(elevenFallbackLock) {
+                                elevenFallbackAudioBuffer.toList().also {
+                                    elevenFallbackAudioBuffer.clear()
+                                    elevenFallbackAudioBufferBytes = 0
+                                }
+                            }
+                            if (elevenLiveActive && !isAutonomousContinuationTurn) {
+                                if (assistantTurnText.isNotBlank()) {
+                                    val textToSpeak = assistantTurnText
+                                    serviceScope.launch(Dispatchers.IO) {
+                                        var ampJob: Job? = null
+                                        val spoken = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.speakBlocking(
+                                            context = this@JarvisConversationService,
+                                            text = textToSpeak,
+                                            allowOverMusic = true,
+                                            respectDnd = false,
+                                            bypassCallGuard = true,
+                                            onStart = {
+                                                setConversationState(ConversationState.SPEAKING)
+                                                ampJob = serviceScope.launch {
+                                                    var phase = 0f
+                                                    while (isActive && com.jarvis.assistant.audio.ElevenLabsVoiceEngine.isPlaying()) {
+                                                        phase += 0.35f
+                                                        val level = (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(phase))).coerceIn(0.1f, 0.8f)
+                                                        _audioLevel.value = level
+                                                        _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData(
+                                                            amplitude = level,
+                                                            bass = level * 0.85f,
+                                                            mid = level * 0.95f,
+                                                            high = level * 0.65f,
+                                                            pitchHz = 185f
+                                                        )
+                                                        delay(50L)
+                                                    }
+                                                }
+                                            },
+                                            onComplete = {
+                                                ampJob?.cancel()
+                                                _audioLevel.value = 0f
+                                                _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
+                                                if (_conversationState.value == ConversationState.SPEAKING) {
+                                                    setConversationState(if (_isSessionOn.value) ConversationState.LISTENING else ConversationState.IDLE)
+                                                }
+                                            }
+                                        )
+                                        if (!spoken) {
+                                            if (fallbackPcmChunks.isNotEmpty()) {
+                                                Log.w("JarvisService", "ElevenLabs unavailable; replaying buffered Gemini voice audio (${fallbackPcmChunks.size} chunks)")
+                                                setConversationState(ConversationState.SPEAKING)
+                                                fallbackPcmChunks.forEach { audioPlayer?.enqueueAudio(it) }
+                                                audioPlayer?.notifyTurnComplete()
+                                            } else {
+                                                com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                                                    context = this@JarvisConversationService,
+                                                    utteranceId = "live_fallback_${System.currentTimeMillis()}",
+                                                    text = textToSpeak,
+                                                    languageCode = "hi",
+                                                    allowOverMusic = true,
+                                                    respectDnd = false,
+                                                    bypassBusyGuard = true
+                                                )
                                             }
                                         }
-                                    )
-                                    if (!spoken) {
-                                        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
-                                            context = this@JarvisConversationService,
-                                            utteranceId = "live_fallback_${System.currentTimeMillis()}",
-                                            text = textToSpeak,
-                                            languageCode = "hi",
-                                            allowOverMusic = true,
-                                            respectDnd = false
-                                        )
                                     }
+                                } else if (fallbackPcmChunks.isNotEmpty()) {
+                                    Log.i("JarvisService", "No transcript on turn; replaying buffered Gemini voice audio")
+                                    setConversationState(ConversationState.SPEAKING)
+                                    fallbackPcmChunks.forEach { audioPlayer?.enqueueAudio(it) }
+                                    audioPlayer?.notifyTurnComplete()
                                 }
+                            } else {
+                                audioPlayer?.notifyTurnComplete()
                             }
                             audioChunksReceivedInTurn = 0
                             suppressAudioUntilTurnComplete = false

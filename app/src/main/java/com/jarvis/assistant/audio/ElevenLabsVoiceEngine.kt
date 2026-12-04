@@ -49,6 +49,12 @@ object ElevenLabsVoiceEngine {
     var lastErrorMessage: String? = null
         private set
 
+    @Volatile
+    var lastErrorCode: Int = 0
+        private set
+
+    private const val FREE_FALLBACK_VOICE_ID = "EXAVITQu4vr4xnSDxMaL" // Sarah (verified Free Plan)
+
     val BUILTIN_FREE_PRESETS: List<ElevenLabsVoiceItem> = listOf(
         ElevenLabsVoiceItem("EXAVITQu4vr4xnSDxMaL", "Sarah (Sweet Female • Free Plan)", "premade"),
         ElevenLabsVoiceItem("9BWtsMINqrJLrRacOk9x", "Aria (Expressive Female • Free Plan)", "premade"),
@@ -126,13 +132,25 @@ object ElevenLabsVoiceEngine {
         val apiKey = prefs.elevenLabsApiKey.trim()
         val modelId = prefs.elevenLabsModelId.trim().ifBlank { "eleven_multilingual_v2" }
 
-        val mp3File = synthesizeToCacheFile(
+        var mp3File = synthesizeToCacheFile(
             context = ctx,
             text = text,
             apiKey = apiKey,
             voiceId = voiceId,
             modelId = modelId
-        ) ?: return false
+        )
+        // If selected library/custom voice requires paid plan (HTTP 402), auto-fallback to verified Free preset
+        if (mp3File == null && lastErrorCode == 402 && !voiceId.equals(FREE_FALLBACK_VOICE_ID, ignoreCase = true)) {
+            Log.w(TAG, "Voice $voiceId returned HTTP 402; retrying seamlessly with Free Plan preset Sarah ($FREE_FALLBACK_VOICE_ID)")
+            mp3File = synthesizeToCacheFile(
+                context = ctx,
+                text = text,
+                apiKey = apiKey,
+                voiceId = FREE_FALLBACK_VOICE_ID,
+                modelId = modelId
+            )
+        }
+        mp3File ?: return false
 
         return playAudioFile(ctx, mp3File, onStart, onComplete)
     }
@@ -164,8 +182,10 @@ object ElevenLabsVoiceEngine {
 
         return try {
             lastErrorMessage = null
+            lastErrorCode = 0
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
+                    lastErrorCode = response.code
                     val err = response.body?.string().orEmpty()
                     val msg = "HTTP ${response.code}: ${extractErrorMessage(err)}"
                     lastErrorMessage = msg
@@ -180,6 +200,7 @@ object ElevenLabsVoiceEngine {
                 out
             }
         } catch (e: Exception) {
+            lastErrorCode = -1
             lastErrorMessage = e.message ?: "Network error"
             Log.w(TAG, "ElevenLabs TTS request failed: ${e.message}")
             null
@@ -203,6 +224,7 @@ object ElevenLabsVoiceEngine {
                         .build()
                 )
                 setDataSource(file.absolutePath)
+                setVolume(1.0f, 1.0f)
                 setOnCompletionListener { mp ->
                     runCatching { mp.release() }
                     synchronized(playerLock) {

@@ -56,13 +56,14 @@ object IndianFemaleVoiceSpeaker {
         text: String,
         languageCode: String = "hi",
         allowOverMusic: Boolean = false,
-        respectDnd: Boolean = true
+        respectDnd: Boolean = true,
+        bypassBusyGuard: Boolean = false
     ): SpeakResult {
         val ctx = context.applicationContext
         appContext = ctx
         if (text.isBlank()) return SpeakResult.SKIPPED_CALL_OR_ACTIVE
 
-        if (isBusyWithCallOrImportantActivity(ctx, allowOverMusic = allowOverMusic)) {
+        if (!bypassBusyGuard && isBusyWithCallOrImportantActivity(ctx, allowOverMusic = allowOverMusic)) {
             Log.i(TAG, "Skipped speaking [$utteranceId]: phone call or important activity active.")
             return SpeakResult.SKIPPED_CALL_OR_ACTIVE
         }
@@ -78,7 +79,8 @@ object IndianFemaleVoiceSpeaker {
                     context = ctx,
                     text = text,
                     allowOverMusic = allowOverMusic,
-                    respectDnd = respectDnd
+                    respectDnd = respectDnd,
+                    bypassCallGuard = bypassBusyGuard
                 )
                 if (!played) {
                     enqueueAndroidTts(ctx, utteranceId, text, languageCode)
@@ -107,9 +109,11 @@ object IndianFemaleVoiceSpeaker {
     fun isBusyWithCallOrImportantActivity(context: Context, allowOverMusic: Boolean = false): Boolean {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val mode = am?.mode ?: AudioManager.MODE_NORMAL
+        val sessionRunning = JarvisConversationService.isSessionOn.value
+        // Treat MODE_IN_COMMUNICATION as an external VoIP call only when JARVIS itself isn't routing headset audio.
         if (mode == AudioManager.MODE_IN_CALL ||
-            mode == AudioManager.MODE_IN_COMMUNICATION ||
-            mode == AudioManager.MODE_RINGTONE
+            mode == AudioManager.MODE_RINGTONE ||
+            (mode == AudioManager.MODE_IN_COMMUNICATION && !sessionRunning)
         ) {
             return true
         }
@@ -122,8 +126,8 @@ object IndianFemaleVoiceSpeaker {
             // AudioManager mode check still covers active calls safely
         } catch (_: Exception) {}
 
-        // Never interrupt JARVIS's own active Gemini Live voice call session
-        if (JarvisConversationService.isSessionOn.value) {
+        // Only wait if JARVIS is actively mid-utterance, never merely when mic is idle/listening
+        if (JarvisConversationService.conversationState.value == com.jarvis.assistant.data.model.ConversationState.SPEAKING) {
             return true
         }
 
@@ -194,7 +198,12 @@ object IndianFemaleVoiceSpeaker {
             val params = Bundle().apply {
                 putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, line.id)
             }
-            engine.speak(line.text, TextToSpeech.QUEUE_ADD, params, line.id)
+            val rc = engine.speak(line.text, TextToSpeech.QUEUE_ADD, params, line.id)
+            if (rc == TextToSpeech.ERROR) {
+                Log.w(TAG, "TTS speak failed with locale ${line.languageCode}, retrying with Locale.US")
+                engine.language = Locale.US
+                engine.speak(line.text, TextToSpeech.QUEUE_ADD, params, line.id)
+            }
         }
     }
 
@@ -228,7 +237,7 @@ object IndianFemaleVoiceSpeaker {
     private fun selectIndianFemaleVoice(engine: TextToSpeech, preferredLang: String): Voice? {
         return try {
             val voices = engine.voices?.toList().orEmpty()
-            val scored = voices.filter { !it.isNetworkConnectionRequired }.mapNotNull { v ->
+            val scored = voices.mapNotNull { v ->
                 val loc = v.locale ?: return@mapNotNull null
                 val lang = loc.language.lowercase(Locale.ROOT)
                 val country = loc.country.uppercase(Locale.ROOT)
@@ -238,7 +247,7 @@ object IndianFemaleVoiceSpeaker {
                     ((lang == "hi" || lang == "en" || lang == "bn") && country == "IN")
                 if (!relevant) return@mapNotNull null
 
-                var score = 0
+                var score = if (!v.isNetworkConnectionRequired) 20 else 0
                 if (lang == preferredLang) score += 60
                 if (country == "IN") score += 25
                 if (name.contains("female") || name.contains("hia") || name.contains("hie") ||
