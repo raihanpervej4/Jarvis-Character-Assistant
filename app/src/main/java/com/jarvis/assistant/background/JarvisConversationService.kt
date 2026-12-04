@@ -1084,7 +1084,7 @@ class JarvisConversationService : Service() {
                                         onStart = { setConversationState(ConversationState.SPEAKING) },
                                         onComplete = {
                                             if (_conversationState.value == ConversationState.SPEAKING) {
-                                                setConversationState(if (userTurnInProgress) ConversationState.LISTENING else ConversationState.IDLE)
+                                                setConversationState(if (_isSessionOn.value) ConversationState.LISTENING else ConversationState.IDLE)
                                             }
                                         }
                                     )
