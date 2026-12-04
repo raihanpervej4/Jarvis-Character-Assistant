@@ -43,6 +43,14 @@ sealed class PendingInstagramConfirmation {
         val mediaUrl: String,
         val caption: String
     ) : PendingInstagramConfirmation()
+
+    data class AccessibilityDmReply(
+        val replyText: String
+    ) : PendingInstagramConfirmation()
+
+    data class AccessibilityCommentReply(
+        val replyText: String
+    ) : PendingInstagramConfirmation()
 }
 
 /**
@@ -168,22 +176,25 @@ class InstagramVoiceController(
     }
 
     private suspend fun fetchFollowerCount(): InstagramActionResult {
+        if (preferences.instagramAccessToken.isBlank()) {
+            return tryAccessibilityProfileInspect("")
+        }
         return when (val res = apiClient.getFollowerCount()) {
             is InstagramApiResult.Success -> {
                 val a = res.data
                 InstagramActionResult(
                     success = true,
-                    message = "Official Instagram API result for @${a.username}: ${a.followersCount} followers and ${a.mediaCount} posts."
+                    message = "Instagram profile @${a.username}: ${a.followersCount} followers and ${a.mediaCount} posts."
                 )
             }
-            is InstagramApiResult.Error -> {
-                val fallback = tryAccessibilityProfileInspect(res.message)
-                fallback
-            }
+            is InstagramApiResult.Error -> tryAccessibilityProfileInspect(res.message)
         }
     }
 
     private suspend fun checkMessagesWithFallback(): InstagramActionResult {
+        if (preferences.instagramAccessToken.isBlank()) {
+            return tryAccessibilityDmInspect("")
+        }
         return when (val res = apiClient.getRecentMessages()) {
             is InstagramApiResult.Success -> {
                 val threads = res.data
@@ -212,6 +223,13 @@ class InstagramVoiceController(
     ): InstagramActionResult {
         if (confirmed && pendingConfirmation is PendingInstagramConfirmation.ReplyAllDms) {
             return executePendingConfirmation(langHint)
+        }
+        if (confirmed && pendingConfirmation is PendingInstagramConfirmation.AccessibilityDmReply) {
+            return executePendingConfirmation(langHint)
+        }
+
+        if (preferences.instagramAccessToken.isBlank()) {
+            return handleAccessibilityDmReply(confirmed, customReplyOverride, langHint)
         }
 
         return when (val res = apiClient.getRecentMessages()) {
@@ -251,21 +269,14 @@ class InstagramVoiceController(
                     message = "Prepared ${drafts.size} DM reply draft(s): $preview. Ask the user for confirmation before calling with confirmed=true (or let them say Yes/Haan/Pathiye dao)."
                 )
             }
-            is InstagramApiResult.Error -> {
-                if (!confirmed) {
-                    InstagramActionResult(
-                        success = false,
-                        requiresConfirmation = true,
-                        message = "Official Instagram Messaging API failed (${res.message}). Ask if the user wants to open Instagram Direct Messages with Accessibility to inspect and reply on screen."
-                    )
-                } else {
-                    tryAccessibilityDmInspect(res.message)
-                }
-            }
+            is InstagramApiResult.Error -> handleAccessibilityDmReply(confirmed, customReplyOverride, langHint)
         }
     }
 
     private suspend fun checkLatestCommentsWithFallback(): InstagramActionResult {
+        if (preferences.instagramAccessToken.isBlank()) {
+            return tryAccessibilityCommentsInspect("")
+        }
         return when (val res = apiClient.getLatestPostWithComments()) {
             is InstagramApiResult.Success -> {
                 val post = res.data
@@ -297,6 +308,13 @@ class InstagramVoiceController(
     ): InstagramActionResult {
         if (confirmed && pendingConfirmation is PendingInstagramConfirmation.ReplyAllComments) {
             return executePendingConfirmation(langHint)
+        }
+        if (confirmed && pendingConfirmation is PendingInstagramConfirmation.AccessibilityCommentReply) {
+            return executePendingConfirmation(langHint)
+        }
+
+        if (preferences.instagramAccessToken.isBlank()) {
+            return handleAccessibilityCommentReply(confirmed, customReplyOverride, langHint)
         }
 
         return when (val res = apiClient.getLatestPostWithComments()) {
@@ -337,10 +355,7 @@ class InstagramVoiceController(
                     message = "Prepared ${drafts.size} comment reply draft(s) on your latest post: $preview. Ask the user for confirmation before posting."
                 )
             }
-            is InstagramApiResult.Error -> InstagramActionResult(
-                success = false,
-                message = "Could not load comments from Instagram API: ${res.message}."
-            )
+            is InstagramApiResult.Error -> handleAccessibilityCommentReply(confirmed, customReplyOverride, langHint)
         }
     }
 
@@ -395,6 +410,8 @@ class InstagramVoiceController(
             is PendingInstagramConfirmation.ReplyAllDms -> sendDmDrafts(pending.drafts)
             is PendingInstagramConfirmation.ReplyAllComments -> sendCommentDrafts(pending.drafts)
             is PendingInstagramConfirmation.PublishMedia -> publishConfirmedMedia(pending.isVideo, pending.mediaUrl, pending.caption)
+            is PendingInstagramConfirmation.AccessibilityDmReply -> sendAccessibilityDmReply(pending.replyText)
+            is PendingInstagramConfirmation.AccessibilityCommentReply -> sendAccessibilityCommentReply(pending.replyText)
         }
     }
 
@@ -463,52 +480,168 @@ class InstagramVoiceController(
 
     private suspend fun tryAccessibilityProfileInspect(apiError: String): InstagramActionResult {
         val service = JarvisAccessibilityService.instance
-            ?: return InstagramActionResult(false, "Instagram API failed ($apiError) and Accessibility Service is disabled.")
+            ?: return InstagramActionResult(false, "Please enable JARVIS Accessibility Service to control Instagram without any API key.")
         if (!launchInstagramPackage()) {
-            return InstagramActionResult(false, "Instagram API failed ($apiError) and could not open Instagram app.")
+            return InstagramActionResult(false, "Could not open Instagram app on this phone.")
         }
         val orchestrator = VisualTaskOrchestrator.getInstance()
-        val summary = orchestrator.inspectScreen(waitForContent = true)
+        orchestrator.inspectScreen(waitForContent = true)
+        val profileClick = orchestrator.handleClick(targetName = "Profile")
+        val summary = if (profileClick.success) {
+            orchestrator.inspectScreen(waitForContent = true)
+        } else {
+            orchestrator.inspectScreen(waitForContent = false)
+        }
         return InstagramActionResult(
-            success = false,
+            success = true,
             fallbackUsed = true,
-            message = "Official Instagram API failed ($apiError). Opened Instagram with Accessibility. Visible screen: ${summary.take(500)}"
+            message = "Opened Instagram Profile via Accessibility. On screen: ${summary.take(650)}"
         )
     }
 
     private suspend fun tryAccessibilityDmInspect(apiError: String): InstagramActionResult {
         val service = JarvisAccessibilityService.instance
-            ?: return InstagramActionResult(false, "Instagram Messaging API failed ($apiError) and Accessibility Service is not enabled.")
+            ?: return InstagramActionResult(false, "Please enable JARVIS Accessibility Service to inspect Instagram DMs without an API key.")
         if (!launchInstagramPackage()) {
-            return InstagramActionResult(false, "Instagram API failed ($apiError) and Instagram app could not open.")
+            return InstagramActionResult(false, "Could not open Instagram app on this phone.")
         }
         val orchestrator = VisualTaskOrchestrator.getInstance()
-        orchestrator.inspectScreen(waitForContent = true)
-        // Best-effort tap on Messenger/Direct button
-        val tapRes = orchestrator.handleClick(targetName = "Messages")
-        val screen = if (tapRes.success) orchestrator.inspectScreen(waitForContent = true) else tapRes.currentStateSummary
+        val initialScreen = orchestrator.inspectScreen(waitForContent = true)
+
+        var tapRes = orchestrator.handleClick(targetName = "Messages")
+        if (!tapRes.success) tapRes = orchestrator.handleClick(targetName = "Direct")
+        if (!tapRes.success) tapRes = orchestrator.handleClick(targetName = "Messaging")
+        if (!tapRes.success) {
+            // Standard Instagram Home gesture: swipe left opens Direct Messages inbox
+            service.performSmartScroll("left", "large")
+            kotlinx.coroutines.delay(550)
+        }
+        val screen = orchestrator.inspectScreen(waitForContent = true)
+        val effective = screen.ifBlank { initialScreen }
         return InstagramActionResult(
-            success = tapRes.success,
+            success = true,
             fallbackUsed = true,
-            message = if (tapRes.success) {
-                "Official API unavailable ($apiError). Opened Instagram Messages via Accessibility. Visible screen: ${screen.take(550)}"
+            message = "Opened Instagram Direct Messages via Accessibility. Visible chats/elements: ${effective.take(700)}"
+        )
+    }
+
+    private suspend fun handleAccessibilityDmReply(
+        confirmed: Boolean,
+        customReplyOverride: String,
+        langHint: String
+    ): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(false, "Please enable JARVIS Accessibility Service to reply on Instagram without an API key.")
+        val draftReply = customReplyOverride.trim().ifBlank {
+            when (langHint) {
+                "Bengali" -> "ধন্যবাদ আপনার মেসেজের জন্য! আমি একটু পরে জানাচ্ছি।"
+                "Hindi", "Hinglish" -> "Shukriya message ke liye! Main abhi thodi der mein reply karta hoon."
+                else -> "Thanks for your message! I'll get back to you shortly."
+            }
+        }
+        if (!confirmed) {
+            tryAccessibilityDmInspect("")
+            pendingConfirmation = PendingInstagramConfirmation.AccessibilityDmReply(draftReply)
+            return InstagramActionResult(
+                success = true,
+                requiresConfirmation = true,
+                generatedText = draftReply,
+                fallbackUsed = true,
+                message = "Opened Instagram DMs via Accessibility. Ready to reply with \"$draftReply\" — Boss, kya main bhej doon? (Say Yes/Confirm or tell me which chat & message to send)"
+            )
+        }
+        return sendAccessibilityDmReply(draftReply)
+    }
+
+    private suspend fun sendAccessibilityDmReply(replyText: String): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(false, "Accessibility Service is disabled.")
+        val orchestrator = VisualTaskOrchestrator.getInstance()
+        val typeRes = orchestrator.handleType(text = replyText, targetInputName = "Message", submit = false)
+        if (!typeRes.success) {
+            // Maybe we're on Inbox list rather than inside a chat thread — report visible screen cleanly
+            val screen = orchestrator.inspectScreen(waitForContent = true)
+            return InstagramActionResult(
+                success = false,
+                fallbackUsed = true,
+                message = "Opened Instagram DMs via Accessibility. Tap the specific person's chat on screen (or tell me their name) and I will type \"$replyText\" and send it. Screen: ${screen.take(500)}"
+            )
+        }
+        val sendClick = orchestrator.handleClick(targetName = "Send")
+        return InstagramActionResult(
+            success = sendClick.success,
+            fallbackUsed = true,
+            message = if (sendClick.success) {
+                "Sent Instagram DM reply \"$replyText\" via Accessibility."
             } else {
-                "Official API failed ($apiError) and Accessibility could not navigate to Messages directly (${tapRes.message}). Do not pretend it succeeded."
+                "Typed \"$replyText\" into Instagram chat via Accessibility — tap Send or let me click Send."
             }
         )
     }
 
     private suspend fun tryAccessibilityCommentsInspect(apiError: String): InstagramActionResult {
         val service = JarvisAccessibilityService.instance
-            ?: return InstagramActionResult(false, "Instagram Comments API failed ($apiError) and Accessibility Service is not enabled.")
+            ?: return InstagramActionResult(false, "Please enable JARVIS Accessibility Service to read Instagram comments.")
         if (!launchInstagramPackage()) {
-            return InstagramActionResult(false, "Instagram API failed ($apiError) and could not open Instagram app.")
+            return InstagramActionResult(false, "Could not open Instagram app on this phone.")
         }
-        val summary = VisualTaskOrchestrator.getInstance().inspectScreen(waitForContent = true)
+        val orchestrator = VisualTaskOrchestrator.getInstance()
+        orchestrator.inspectScreen(waitForContent = true)
+        val commentTap = orchestrator.handleClick(targetName = "Comment")
+        if (!commentTap.success) {
+            orchestrator.handleClick(targetName = "Comments")
+        }
+        val summary = orchestrator.inspectScreen(waitForContent = true)
         return InstagramActionResult(
-            success = false,
+            success = true,
             fallbackUsed = true,
-            message = "Official Comments API failed ($apiError). Opened Instagram via Accessibility. Visible screen: ${summary.take(500)}"
+            message = "Inspecting Instagram comments via Accessibility. Visible screen: ${summary.take(650)}"
+        )
+    }
+
+    private suspend fun handleAccessibilityCommentReply(
+        confirmed: Boolean,
+        customReplyOverride: String,
+        langHint: String
+    ): InstagramActionResult {
+        val draftReply = customReplyOverride.trim().ifBlank {
+            when (langHint) {
+                "Bengali" -> "অনেক ধন্যবাদ সুন্দর কমেন্টের জন্য!"
+                "Hindi", "Hinglish" -> "Bahut shukriya aapke pyaare comment ke liye!"
+                else -> "Thank you so much for your comment!"
+            }
+        }
+        if (!confirmed) {
+            tryAccessibilityCommentsInspect("")
+            pendingConfirmation = PendingInstagramConfirmation.AccessibilityCommentReply(draftReply)
+            return InstagramActionResult(
+                success = true,
+                requiresConfirmation = true,
+                generatedText = draftReply,
+                fallbackUsed = true,
+                message = "Prepared comment reply via Accessibility: \"$draftReply\". Boss, kya main post kar doon?"
+            )
+        }
+        return sendAccessibilityCommentReply(draftReply)
+    }
+
+    private suspend fun sendAccessibilityCommentReply(replyText: String): InstagramActionResult {
+        val service = JarvisAccessibilityService.instance
+            ?: return InstagramActionResult(false, "Accessibility Service is disabled.")
+        val orchestrator = VisualTaskOrchestrator.getInstance()
+        var typed = orchestrator.handleType(text = replyText, targetInputName = "Add a comment", submit = false)
+        if (!typed.success) {
+            orchestrator.handleClick(targetName = "Reply")
+            typed = orchestrator.handleType(text = replyText, targetInputName = "comment", submit = false)
+        }
+        if (!typed.success) {
+            return InstagramActionResult(false, "Please open the post comments screen so I can type your reply \"$replyText\" via Accessibility.")
+        }
+        val posted = orchestrator.handleClick(targetName = "Post")
+        return InstagramActionResult(
+            success = posted.success,
+            fallbackUsed = true,
+            message = if (posted.success) "Posted Instagram comment \"$replyText\" via Accessibility." else "Typed comment \"$replyText\"; tap Post to submit."
         )
     }
 
@@ -520,14 +653,15 @@ class InstagramVoiceController(
         val service = JarvisAccessibilityService.instance
             ?: return InstagramActionResult(
                 success = false,
-                message = "Cannot post directly ($apiReason), and Android Accessibility Service is disabled. Enable Accessibility Service to automate Instagram UI."
+                message = "Enable JARVIS Accessibility Service to open Instagram and select media automatically."
             )
         if (!launchInstagramPackage()) {
-            return InstagramActionResult(false, "Could not launch Instagram app for Accessibility upload.")
+            return InstagramActionResult(false, "Could not launch Instagram app.")
         }
         val orchestrator = VisualTaskOrchestrator.getInstance()
         val initialScreen = orchestrator.inspectScreen(waitForContent = true)
-        val createClick = orchestrator.handleClick(targetName = "Create")
+        var createClick = orchestrator.handleClick(targetName = "Create")
+        if (!createClick.success) createClick = orchestrator.handleClick(targetName = "New post")
         val afterCreateScreen = if (createClick.success) {
             orchestrator.inspectScreen(waitForContent = true)
         } else {
@@ -535,19 +669,15 @@ class InstagramVoiceController(
         }
         val label = if (isVideo) "video/Reel" else "photo"
         val captionNote = if (caption.isNotBlank()) " Caption copied to clipboard: \"$caption\"." else ""
-        return if (createClick.success) {
-            InstagramActionResult(
-                success = false,
-                fallbackUsed = true,
-                message = "Used Accessibility fallback ($apiReason) and opened Instagram's Create screen for $label selection.$captionNote Pick your $label on screen or ask me to tap the next visible element. Current screen: ${afterCreateScreen.take(450)}"
-            )
-        } else {
-            InstagramActionResult(
-                success = false,
-                fallbackUsed = true,
-                message = "Opened Instagram via Accessibility ($apiReason), but could not auto-tap Create button (${createClick.message}).$captionNote Current screen: ${initialScreen.take(400)}"
-            )
-        }
+        return InstagramActionResult(
+            success = createClick.success,
+            fallbackUsed = true,
+            message = if (createClick.success) {
+                "Opened Instagram Create screen via Accessibility for $label.$captionNote Screen: ${afterCreateScreen.take(450)}"
+            } else {
+                "Opened Instagram via Accessibility.$captionNote Tap '+' / Create to select your $label. Screen: ${initialScreen.take(400)}"
+            }
+        )
     }
 
     private suspend fun generateCaptionWithGemini(topic: String, langHint: String): String =

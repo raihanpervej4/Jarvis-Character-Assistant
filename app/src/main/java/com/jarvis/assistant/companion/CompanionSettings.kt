@@ -27,7 +27,7 @@ data class CompanionConfig(
     val batteryAlertEnabled: Boolean = true,
     val remindersEnabled: Boolean = true,
     val goodNightEnabled: Boolean = true,
-    val speakingFrequencyMinutes: Int = 120,
+    val speakingFrequencyMinutes: Int = 10,
     val quietHoursEnabled: Boolean = true,
     val quietStartHour: Int = 23,
     val quietStartMinute: Int = 0,
@@ -81,8 +81,8 @@ class CompanionSettings(context: Context) {
         set(value) { prefs.edit().putBoolean(KEY_GOOD_NIGHT, value).apply(); publish() }
 
     var speakingFrequencyMinutes: Int
-        get() = prefs.getInt(KEY_FREQUENCY_MIN, 120).coerceIn(15, 360)
-        set(value) { prefs.edit().putInt(KEY_FREQUENCY_MIN, value.coerceIn(15, 360)).apply(); publish() }
+        get() = prefs.getInt(KEY_FREQUENCY_MIN, 10).coerceIn(2, 360)
+        set(value) { prefs.edit().putInt(KEY_FREQUENCY_MIN, value.coerceIn(2, 360)).apply(); publish() }
 
     var isQuietHoursEnabled: Boolean
         get() = prefs.getBoolean(KEY_QUIET_ENABLED, true)
@@ -131,7 +131,7 @@ class CompanionSettings(context: Context) {
     }
 
     fun recordSpokenDialogue(phrase: String) {
-        val updated = (getRecentDialogues() + phrase).distinct().takeLast(12)
+        val updated = (getRecentDialogues() + phrase).distinct().takeLast(24)
         prefs.edit().putString(KEY_RECENT_DIALOGUES, gson.toJson(updated)).apply()
     }
 
@@ -204,7 +204,7 @@ class CompanionSettings(context: Context) {
 
         const val LANG_AUTO = "Auto (HI + BN + EN)"
         val SUPPORTED_LANGUAGES = listOf(LANG_AUTO, "Hindi", "Bengali", "English")
-        val FREQUENCY_OPTIONS_MINUTES = listOf(15, 30, 60, 120, 180, 240)
+        val FREQUENCY_OPTIONS_MINUTES = listOf(2, 5, 10, 15, 30, 60, 120, 180)
 
         fun isMinuteInQuietWindow(minuteOfDay: Int, startMinute: Int, endMinute: Int): Boolean {
             return if (startMinute <= endMinute) {

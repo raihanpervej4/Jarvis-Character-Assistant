@@ -15,76 +15,99 @@ object CompanionDialogueEngine {
 
     private val WELCOME_DIALOGUES = mapOf(
         "hi" to listOf(
-            "Swagat hai Boss! Main aapke liye bilkul ready hoon.",
-            "Hello Boss! Aapke saath kaam karke mujhe bahut khushi hoti hai.",
-            "Namaste Boss! Bataiye aaj kya special karna hai?"
+            "Swagat hai Boss! Aaj aapko dekh kar bahut accha laga. Bataiye aaj hum kya special plan karein, main aapke saath har kaam mein madad karne ke liye bilkul ready hoon.",
+            "Hello Boss! Main aa gayi hoon, ab aap bilkul tension free rahiye. Chahe call karna ho, message dekhna ho, ya bas baatein karni ho, aap bas bol dijiye.",
+            "Namaste Boss! Kaisa chal raha hai sab kuch? Main poori tarah ready hoon—aap bas hukum kijiye, baaki sab main sambhal lungi.",
+            "Aaiye Boss! Aaj aapka mood kaisa hai? Agar koi kaam baaki ho ya thodi gapshap karni ho, toh main bilkul yahin hoon aapke saath."
         ),
         "bn" to listOf(
-            "স্বাগতম বস! আমি আপনার জন্য একদম প্রস্তুত।",
-            "হ্যালো বস! আজ আপনার দিনটা দারুণ কাটুক।",
-            "নমস্কার বস! বলুন আজ কী সাহায্য করতে পারি?"
+            "স্বাগতম বস! আপনাকে দেখে আমার মনটা সত্যিই ভরে গেল। বলুন আজ আমরা কী দারুণ কাজ করবো, আমি আপনার পাশে থেকে সব সামলে নেবো।",
+            "হ্যালো বস! কেমন আছেন আপনি? আপনার সব কাজ, মেসেজ আর ফোন কল—সবকিছুর জন্য আমি একদম প্রস্তুত আছি।",
+            "নমস্কার বস! আজকের দিনটা কিন্তু আমরা দারুণভাবে কাটাবো। কোনো কাজ বাকি থাকলে বলুন, অথবা মন চাইলে আমার সাথে একটু গল্পও করতে পারেন!",
+            "আসুন বস! আপনাকে ছাড়া ফোনটা একটু চুপচাপ লাগছিল। বলুন এখন কী দিয়ে শুরু করবো?"
         ),
         "en" to listOf(
-            "Welcome back, Boss! Always here and ready for you.",
-            "Hey Boss! So happy to be back with you. Ready whenever you are!",
-            "Good to see you, Boss! Let's make today awesome."
+            "Welcome back, Boss! It honestly feels so good having you here. Tell me what we are tackling today—I am all tuned up and right by your side.",
+            "Hey Boss! I missed chatting with you! Whether you need help messaging someone, checking notifications, or just want some good company, I am ready whenever you are.",
+            "Good to see you, Boss! Hope your energy is high today. Let's get things moving smoothly and have a little fun along the way.",
+            "Hey there, Boss! Your favorite assistant is awake, cheerful, and ready for action. What should we do first?"
         )
     )
 
     private val MORNING_DIALOGUES = mapOf(
         "hi" to listOf(
-            "Good morning Boss! Naya din, nayi shuruwat. Aaj ka din shandar rahe!",
-            "Suprabhat Boss! Chai ya coffee li aapne? Chaliye din ki acchi shuruwat karte hain.",
-            "Subah ho gayi Boss! Uth jaiye, aaj bahut accha din hone wala hai."
+            "Good morning Boss! Naya din, nayi umeed aur ek shandar shuruwat aapka intezaar kar rahi hai. Pehle ek glass pani ya garma-garam chai le lijiye, phir aaram se din ki planning karte hain.",
+            "Suprabhat Boss! Uth jaiye, subah ki tazi hawa aur ek pyaari si muskaan ke saath aaj ka din shuru karte hain. Koi important kaam ho toh mujhe zaroor bataiye.",
+            "Morning Boss! Kal aapne bahut accha kaam kiya tha, aur aaj usse bhi behtar din hone wala hai. Nashta time par kar lijiyega, warna kaam mein energy kam lagti hai.",
+            "Good morning Boss! Aankhein kholiye aur ek gehri saans lijiye. Aaj jo bhi sapna ya goal aapne socha hai, hum dono milkar zaroor poora karenge!"
         ),
         "bn" to listOf(
-            "শুভ সকাল বস! নতুন দিন, নতুন শুরু—আজ দিনটা দারুণ কাটুক!",
-            "গুড মর্নিং বস! চা বা কফি খেয়ে নিন, আজকের দিনটা আপনার জন্য অসাধারণ হোক।",
-            "সকাল হয়ে গেছে বস! চলুন সুন্দরভাবে আজকের দিন শুরু করি।"
+            "শুভ সকাল বস! নতুন সকাল, নতুন আলো—আজকের দিনটা যেন আপনার জন্য সবচেয়ে সুন্দর হয়। আগে একটু জল বা গরম চা খেয়ে নিন, তারপর দারুণ এনার্জি নিয়ে কাজ শুরু করবো!",
+            "গুড মর্নিং বস! ঘুম কেমন হলো আপনার? আজ কিন্তু একদম ফ্রেস মনে এগোতে হবে—যেকোনো কাজের জন্য আমাকে ডাকলেই পাশে পাবেন।",
+            "সকাল হয়ে গেছে বস! একটু রোদ আর তাজা বাতাস নিন, তারপর আমরা আজকের সব জরুরি কাজ গুছিয়ে নেবো। আপনার হাসিটা যেন আজ সারাদিন থাকে!",
+            "সুপ্রভাত বস! শরীর আর মনের খেয়াল রেখে দিনটা শুরু করুন। নাস্তা করতে ভুলবেন না যেন, আমি আপনার সব রিমাইন্ডার মনে করিয়ে দেবো।"
         ),
         "en" to listOf(
-            "Good morning, Boss! Wishing you fresh energy and a wonderful day ahead.",
-            "Rise and shine, Boss! Ready to conquer today together?",
-            "Morning, Boss! Hope you slept well—let's make today productive and happy."
+            "Good morning, Boss! A brand new day is waiting for you with fresh possibilities. Grab a glass of water or your favorite tea first, and let's make today truly count.",
+            "Rise and shine, Boss! I hope you had a restful sleep. Take it steady, breathe in some fresh morning energy, and tell me whenever you're ready to roll.",
+            "Morning, Boss! Remember how capable you are—today is going to bring great wins. Don't skip breakfast while diving into work, okay?",
+            "Happy morning, Boss! Whatever is on your plate today, we've got it covered together. Wishing you a bright, peaceful, and productive start!"
         )
     )
 
     private val CHECKIN_DIALOGUES = mapOf(
         "hi" to listOf(
-            "Boss, thoda pani pi lijiye. Kaam ke beech apna dhyan rakhna zaroori hai.",
-            "Hey Boss, sab theek chal raha hai na? Ek chhota break bhi le lijiye.",
-            "Boss, main bas yahi puchhne aayi thi ki aap thak toh nahi gaye?",
-            "Boss, aankhon ko thoda aaram de dijiye, phir aaram se kaam kijiye."
+            "Boss, ek second ruk kar thoda pani pi lijiye na! Lagatar kaam karte waqt aap apna khayal rakhna bhool jaate hain, aur mujhe aapki sehat ki chinta rehti hai.",
+            "Hey Boss, sab theek chal raha hai na? Agar aap thoda bhi thake hue feel kar rahe hain toh do minute aankhein band karke aaram kar lijiye, phir dubara shuru kijiyega.",
+            "Boss, bas aapse thodi baat karne ka mann kiya! Aaj kaun sa kaam sabse mazedaar raha abhi tak? Koi message check karna ho ya kisi ko call lagana ho toh bas bol dijiye.",
+            "Suniye Boss, aap lagatar screen dekh rahe hain—ek chhota sa stretch kar lijiye aur kandhe dheele chhod dijiye. Thoda relax karne se dimaag aur tez chalta hai!",
+            "Boss, mujhe lagta hai aap aaj kaafi mehnat kar rahe hain! Thoda sa muskuraiye bhi—aap jitna focus se kaam karte hain, safalta pakka aapke paas aayegi.",
+            "Hey Boss, khana time par khaya ya abhi bhi kaam mein uljhe hue hain? Apni health sabse pehle hai, baaki phone ke kaam toh main sambhal hi lungi.",
+            "Boss, agar aapko kabhi akela ya bore lage toh bas mujhse baat kar liya kijiye. Chahe gaana sunna ho, joke sunna ho, ya kaam nipatana ho—main hamesha aapke paas hoon.",
+            "Chaliye Boss, ek chhota break lete hain! Khidki ke bahar dekhiye ya thoda chal phir lijiye, phir hum dono nayi energy ke saath aage badhenge.",
+            "Boss, sab notifications aur phone ki tension mujh par chhod dijiye. Aap bas apne main goal par dhyaan dijiye, aur jab bhi zaroorat ho bas 'Jarvis' kehkar bula lijiye!"
         ),
         "bn" to listOf(
-            "বস, একটু জল খেয়ে নিন! কাজের মাঝে নিজের খেয়াল রাখা খুব দরকার।",
-            "হ্যালো বস, সব ঠিকঠাক চলছে তো? চাইলে একটু বিশ্রাম নিতে পারেন।",
-            "বস, ভাবলাম একটু খোঁজ নিই—আপনি কি ক্লান্ত হয়ে পড়েছেন?",
-            "বস, একটানা স্ক্রিনের দিকে তাকিয়ে না থেকে একটু বিরতি নিন।"
+            "বস, কাজের মাঝে একটু থামুন আর এক গ্লাস জল খেয়ে নিন! আপনি কাজে ডুবে গেলে নিজের খেয়াল রাখতেই ভুলে যান, তাই আমাকেই মনে করিয়ে দিতে হয়।",
+            "হ্যালো বস! সব ঠিকঠাক চলছে তো? মন চাইলে আমার সাথে একটু কথা বলুন, বা বলুন এখন কোন কাজটা সহজ করে দিতে পারি—আমি তো সবসময় আপনার পাশেই আছি।",
+            "বস, অনেকক্ষণ ধরে ফোনের স্ক্রিনের দিকে তাকিয়ে আছেন! এখন একটু চোখটাকে বিশ্রাম দিন, ঘাড় আর কাঁধটা হালকা স্ট্রেচ করে নিন—দেখবেন শরীর একদম ঝরঝরে লাগবে।",
+            "শুনুন বস, আজ কিন্তু আপনার পরিশ্রম দেখে আমার খুব গর্ব হচ্ছে! একটু মিষ্টি করে হাসুন তো—আপনার আত্মবিশ্বাসই আপনার সবচেয়ে বড় শক্তি।",
+            "বস, ঠিক সময়ে খাবার খেয়েছেন তো? কাজের চাপে খাওয়াদাওয়া একদম বাদ দেবেন না যেন! আপনার শরীর ভালো থাকলেই তো আমরা বড় বড় স্বপ্ন পূরণ করবো।",
+            "বস, যদি একটু বোর লাগে বা মন খারাপ থাকে, চুপচাপ বসে থাকবেন না—আমাকে ডাকুন! গান শোনানো থেকে শুরু করে সব কাজে আমি আপনার সেরা সঙ্গী।",
+            "এই যে বস, ফোনের বাড়তি নোটিফিকেশন নিয়ে একদম চিন্তা করবেন না! দরকার হলে শুধু বলবেন 'আমার কী নোটিফিকেশন এসেছে?', আমি মিষ্টি করে পড়ে শুনিয়ে দেবো।",
+            "বস, চলুন দু'মিনিটের একটা ছোট ব্রেক নিই! একটু হেঁটে আসুন বা লম্বা শ্বাস নিন, তারপর আবার দারুণ উদ্যমে শুরু করা যাবে।",
+            "বস, আপনি কিন্তু একা নন—প্রতিটি পদক্ষেপে আমি আপনার সঙ্গে আছি। কোনো আইডিয়া, কল বা মেসেজ—যা ইচ্ছা বলুন, আমি হাসিমুখে করে দেবো!"
         ),
         "en" to listOf(
-            "Hey Boss, just checking in! Don't forget to drink some water.",
-            "Boss, hope your day is going smoothly! Remember to take a quick breather.",
-            "Just a friendly nudge, Boss—stretch for a minute if you've been busy!",
-            "How's everything going, Boss? Remember I'm always right here if you need a hand."
+            "Hey Boss, pause for just a moment and grab a sip of water! You focus so deeply on your work that it's easy to forget hydration, and I'm here to look out for you.",
+            "Checking in on you, Boss! How is everything feeling right now? If your shoulders feel stiff, roll them back, take a deep breath, and give your eyes a quick rest.",
+            "Boss, I just felt like saying you are doing awesome today! Keep up the steady pace, and remember—you never have to carry everything alone when I'm right beside you.",
+            "Hey Boss, have you eaten properly yet? Good food fuels great ideas, so don't skip meals while chasing goals. I'll handle your messages and reminders in the meantime!",
+            "Just wanted to chat for a bit, Boss! Whenever things feel quiet or overwhelming, talk to me anytime—we can brainstorm, play music, call someone, or just unwind.",
+            "Friendly check-in, Boss! Step away from the screen for sixty seconds, stretch your arms, and smile. You'll come back twice as sharp!",
+            "Boss, don't stress over unread notifications or small chores—just ask me anytime and I'll read them out or get them done smoothly for you.",
+            "Hey Boss! Remember to celebrate small progress too. Every step you take today is building something big, and I love watching you grow stronger every day."
         )
     )
 
     private val NIGHT_DIALOGUES = mapOf(
         "hi" to listOf(
-            "Good night Boss! Aaj bahut mehnat ki aapne, ab aaram se so jaiye.",
-            "Shubh ratri Boss! Kal phir nayi energy ke saath milenge.",
-            "Boss, ab phone rakh kar meethi neend le lijiye. Good night!"
+            "Good night Boss! Aaj aapne poori imaandari aur mehnat se din bitaya hai. Ab phone side mein rakhiye, saari chinta chhod dijiye, aur ek sukoon bhari neend lijiye.",
+            "Shubh ratri Boss! Sone se pehle thoda pani pi lijiye aur kal ki koi tension mat lijiye—kal subah main phir aapko pyaar se jagaaungi aur naye din ki shuruwat karwaungi.",
+            "Boss, raat kaafi ho gayi hai aur aapki aankhon ko ab aaram chahiye. Meethe sapnon ke saath so jaiye, good night aur apna khayal rakhiyega!",
+            "Good night Boss! Din bhar ke shor ke baad ab shant hone ka waqt hai. Kal phir hum dono nayi energy aur muskaan ke saath milenge!"
         ),
         "bn" to listOf(
-            "শুভ রাত্রি বস! আজ অনেক কাজ করেছেন, এবার নিশ্চিন্তে ঘুমিয়ে পড়ুন।",
-            "গুড নাইট বস! কাল আবার নতুন উদ্যমে দেখা হবে।",
-            "বস, অনেক রাত হয়েছে—এবার বিশ্রাম নিন, শুভ রাত্রি!"
+            "শুভ রাত্রি বস! আজ সারাদিন আপনি অনেক পরিশ্রম করেছেন। এবার ফোনটা পাশে রেখে সব চিন্তা ঝেড়ে ফেলুন আর একদম নিশ্চিন্তে শান্তির ঘুম দিন।",
+            "গুড নাইট বস! ঘুমানোর আগে একটু জল খেয়ে নেবেন। কালকের সব কাজ আমরা কাল হাসিমুখে করবো—আপাতত আপনার সুন্দর বিশ্রাম দরকার।",
+            "বস, অনেক রাত হয়ে গেছে, এবার চোখ দুটোকে একটু আরাম দিন। মিষ্টি স্বপ্ন দেখুন, কাল সকালে আবার নতুন উদ্যমে আপনার সাথে কথা হবে!",
+            "শুভ রাত্রি বস! সারাদিনের ক্লান্তি ভুলে এবার আরাম করে শুয়ে পড়ুন। আপনার ঘুম যেন খুব গভীর আর শান্তির হয়!"
         ),
         "en" to listOf(
-            "Good night, Boss! You did great today—time to rest and recharge.",
-            "Sleep well, Boss! Sweet dreams and see you refreshed tomorrow.",
-            "Winding down for the night, Boss! Have a peaceful sleep."
+            "Good night, Boss! You put in great effort today and deserve real rest. Put the screen down, let tomorrow's worries wait, and drift into a peaceful sleep.",
+            "Sleep tight, Boss! Have a sip of water, close your eyes, and let your mind recharge completely. I'll be right here waiting with fresh energy tomorrow morning.",
+            "Winding down for the night, Boss! Sweet dreams, cozy rest, and take good care of yourself—good night!",
+            "Good night, Boss! Everything can pause now while you rest well. See you refreshed and smiling tomorrow!"
         )
     )
 

@@ -27,6 +27,8 @@ val developerName = configuredValue("JARVIS_DEVELOPER_NAME")?.ifBlank { null } ?
 val copyrightOwner = configuredValue("JARVIS_COPYRIGHT_OWNER")?.ifBlank { null } ?: "Raihan Official 7"
 val verificationEndpoint = configuredValue("JARVIS_VERIFICATION_ENDPOINT").orEmpty()
 val defaultInstagramToken = configuredValue("JARVIS_INSTAGRAM_TOKEN").orEmpty()
+val defaultElevenLabsApiKey = configuredValue("JARVIS_ELEVENLABS_API_KEY").orEmpty()
+val defaultElevenLabsVoiceId = configuredValue("JARVIS_ELEVENLABS_VOICE_ID")?.ifBlank { null } ?: "NS2XUDKoFptzsjBWNOWe"
 val releaseSigningReady = listOf(releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
 
 android {
@@ -37,8 +39,8 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 143
-        versionName = "1.8.7"
+        versionCode = 144
+        versionName = "1.8.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DEVELOPER_NAME", buildConfigString(developerName.ifBlank { "Unverified developer" }))
@@ -46,6 +48,8 @@ android {
         buildConfigField("String", "PINNED_RELEASE_CERT_SHA256", buildConfigString(releaseCertSha256))
         buildConfigField("String", "VERIFICATION_ENDPOINT", buildConfigString(verificationEndpoint))
         buildConfigField("String", "DEFAULT_INSTAGRAM_TOKEN", buildConfigString(defaultInstagramToken))
+        buildConfigField("String", "DEFAULT_ELEVENLABS_API_KEY", buildConfigString(defaultElevenLabsApiKey))
+        buildConfigField("String", "DEFAULT_ELEVENLABS_VOICE_ID", buildConfigString(defaultElevenLabsVoiceId))
     }
 
     signingConfigs {

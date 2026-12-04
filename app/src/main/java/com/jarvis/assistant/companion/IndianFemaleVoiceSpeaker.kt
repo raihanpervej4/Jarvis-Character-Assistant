@@ -12,9 +12,12 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.telephony.TelephonyManager
 import android.util.Log
+import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.audio.ElevenLabsVoiceEngine
 import com.jarvis.assistant.background.JarvisConversationService
 import java.util.Locale
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
 
 enum class SpeakResult {
     QUEUED,
@@ -37,6 +40,7 @@ object IndianFemaleVoiceSpeaker {
     )
 
     private val queue = ConcurrentLinkedQueue<QueuedLine>()
+    private val elevenLabsExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile
     private var appContext: Context? = null
@@ -67,12 +71,37 @@ object IndianFemaleVoiceSpeaker {
             return SpeakResult.SKIPPED_DND
         }
 
+        val elevenLabsActive = try { JarvisApp.instance.preferences.isElevenLabsReady() } catch (_: Exception) { false }
+        if (elevenLabsActive) {
+            elevenLabsExecutor.execute {
+                val played = ElevenLabsVoiceEngine.speakBlocking(
+                    context = ctx,
+                    text = text,
+                    allowOverMusic = allowOverMusic,
+                    respectDnd = respectDnd
+                )
+                if (!played) {
+                    enqueueAndroidTts(ctx, utteranceId, text, languageCode)
+                }
+            }
+            return SpeakResult.QUEUED
+        }
+
+        enqueueAndroidTts(ctx, utteranceId, text, languageCode)
+        return SpeakResult.QUEUED
+    }
+
+    private fun enqueueAndroidTts(
+        ctx: Context,
+        utteranceId: String,
+        text: String,
+        languageCode: String
+    ) {
         queue.offer(QueuedLine(utteranceId, text, languageCode))
         ensureInitialized(ctx)
         if (ttsReady) {
             flushQueue(ctx)
         }
-        return SpeakResult.QUEUED
     }
 
     fun isBusyWithCallOrImportantActivity(context: Context, allowOverMusic: Boolean = false): Boolean {
@@ -125,7 +154,7 @@ object IndianFemaleVoiceSpeaker {
                 if (status == TextToSpeech.SUCCESS) {
                     tts?.setAudioAttributes(
                         AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
                     )
@@ -192,8 +221,8 @@ object IndianFemaleVoiceSpeaker {
             }
         }
         // Sweet, warm, friendly Indian female tone
-        engine.setPitch(1.14f)
-        engine.setSpeechRate(0.97f)
+        engine.setPitch(1.12f)
+        engine.setSpeechRate(0.96f)
     }
 
     private fun selectIndianFemaleVoice(engine: TextToSpeech, preferredLang: String): Voice? {

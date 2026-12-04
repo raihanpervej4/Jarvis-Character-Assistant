@@ -98,6 +98,12 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.ToggleFullscreen, 0.97f, "YOUTUBE_FULLSCREEN")
         }
 
+        // 3d. Voice Phone Lock & Unlock
+        parseLockUnlockCommand(clean)?.let { return it }
+
+        // 3e. Self Voice Switch (Hindi, Bengali, Hinglish, English)
+        parseVoiceChangeCommand(clean)?.let { return it }
+
         // 3d. Owner Official Social Media Commands (Bengali, Hindi, Hinglish, English)
         val socialPlatform = com.jarvis.assistant.automation.social.OwnerSocialLinks.detectCommandPlatform(clean)
         if (socialPlatform != null) {
@@ -516,13 +522,14 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.GoToBackground, 1.0f, "GO_TO_BACKGROUND")
         }
 
-        // 11. Open Apps (Strict: Must start with open/launch, not casual words)
+        // 11. Open Apps (Strict: English open/launch AND Banglish/Hinglish kholo/khule dao/chalu karo)
         val openAppRegex = Regex("$prefix(?:open|launch)\\s+(?:the\\s+)?([a-zA-Z0-9\\s]+)$", RegexOption.IGNORE_CASE)
-        val openMatch = openAppRegex.find(clean)
+        val openAppHinglish = Regex("$prefix([a-zA-Z0-9\\s]+?)\\s+(?:app\\s+)?(?:kholo|khol\\s+do|khule\\s+dao|open\\s+karo|open\\s+koro|open\\s+kore\\s+dao|chalu\\s+karo|chalu\\s+koro)$", RegexOption.IGNORE_CASE)
+        val openMatch = openAppRegex.find(clean) ?: openAppHinglish.find(clean)
         if (openMatch != null) {
             var app = openMatch.groupValues[1].trim()
             app = app.replace(Regex("(?i)\\s+(app|application|please|for me|now)$"), "").trim()
-            val nonAppWords = listOf("door", "window", "gate", "bottle", "box", "bag", "something", "anything", "background", "tab", "website", "site")
+            val nonAppWords = listOf("door", "window", "gate", "bottle", "box", "bag", "something", "anything", "background", "tab", "website", "site", "lock", "phone", "screen", "mobile")
             val isWebDomain = app.contains(".com") || app.contains(".dev") || app.contains(".org") ||
                     app.contains(".net") || app.contains(".io") || DomainNormalizer.isKnownWebAlias(app)
             if (app.isNotBlank() && !nonAppWords.contains(app.lowercase(Locale.ROOT)) && !isWebDomain) {
@@ -643,6 +650,60 @@ object CommandParser {
             clean.contains("show") || clean.contains("bolo") || clean.contains("read")
         ) {
             return ParsedCommandResult(JarvisCommand.SmartNotificationAction("summary", userSpeech = clean), 0.97f, "NOTIF_SUMMARY")
+        }
+        return null
+    }
+
+    private fun parseLockUnlockCommand(clean: String): ParsedCommandResult? {
+        val unlockPatterns = listOf(
+            Regex("^(?:please\\s+|can you\\s+|could you\\s+|just\\s+)?(?:unlock|wake(?:\\s+up)?|open\\s+lock\\s+of)\\s+(?:the\\s+|my\\s+)?(?:phone|mobile|device|screen)$"),
+            Regex("^(?:phone|mobile|device|screen|lock)(?:\\s+ta|\\s+ko)?\\s+(?:unlock|anlock|kholo|khule\\s+dao|khol\\s+do)(?:\\s+(?:karo|kardo|kar\\s+do|koro|kore\\s+dao|please))?$"),
+            Regex("^(?:unlock|anlock)\\s+(?:karo|kardo|kar\\s+do|koro|kore\\s+dao)$"),
+            Regex("^(?:ফোন|মোবাইল|স্ক্রিন|লক)\\s*(?:টা)?\\s*(?:আনলক|খোলো|খুলে\\s+দাও)(?:\\s+করো)?$"),
+            Regex("^(?:फोन|मोबाइल|स्क्रीन|लॉक)\\s*(?:को)?\\s*(?:अनलॉक|खोलो|खोल\\s+दो)(?:\\s+करो)?$")
+        )
+        if (unlockPatterns.any { clean.matches(it) }) {
+            return ParsedCommandResult(JarvisCommand.UnlockPhone, 0.98f, "UNLOCK_PHONE")
+        }
+
+        val lockPatterns = listOf(
+            Regex("^(?:please\\s+|can you\\s+|could you\\s+|just\\s+)?lock\\s+(?:the\\s+|my\\s+)?(?:phone|mobile|device|screen)$"),
+            Regex("^(?:phone|mobile|device|screen)(?:\\s+ta|\\s+ko)?\\s+(?:lock|band|off)(?:\\s+(?:karo|kardo|kar\\s+do|koro|kore\\s+dao|please))?$"),
+            Regex("^screen\\s+off(?:\\s+(?:karo|kardo|koro|kore\\s+dao))?$"),
+            Regex("^(?:ফোন|মোবাইল|স্ক্রিন)(?:\\s+টা)?\\s*(?:লক\\s+করো|লক\\s+করে\\s+দাও|বন্ধ\\s+করো)$"),
+            Regex("^(?:फोन|मोबाइल|स्क्रीन)(?:\\s+को)?\\s*(?:लॉक\\s+करो|लॉक\\s+कर\\s+दो)$")
+        )
+        if (lockPatterns.any { clean.matches(it) }) {
+            return ParsedCommandResult(JarvisCommand.LockPhone, 0.98f, "LOCK_PHONE")
+        }
+        return null
+    }
+
+    private fun parseVoiceChangeCommand(clean: String): ParsedCommandResult? {
+        val mentionsVoice = clean.contains("voice") || clean.contains("aawaz") || clean.contains("awaz") ||
+            clean.contains("gola") || clean.contains("ভয়েস") || clean.contains("আওয়াজ") ||
+            clean.contains("গলা") || clean.contains("आवाज़") || clean.contains("आवाज") ||
+            clean.contains("वॉइस") || clean.contains("elevenlabs") ||
+            listOf("aoede", "kore", "fenrir", "puck", "charon", "zephyr").any { clean.contains(it) }
+
+        if (!mentionsVoice) return null
+        // Never hijack owner enrollment ("enroll voice"), voice calls, or WhatsApp commands
+        if (clean.contains("enroll") || clean.contains("profile") || clean.contains("whatsapp") || clean.contains("call")) return null
+
+        val listIntent = clean.contains("list") || clean.contains("kaun") || clean.contains("kon kon") ||
+            clean.contains("what voice") || clean.contains("which voice")
+        if (listIntent) {
+            return ParsedCommandResult(JarvisCommand.ChangeVoice(targetVoice = clean, action = "list"), 0.96f, "LIST_VOICES")
+        }
+
+        val changeVerb = clean.contains("change") || clean.contains("switch") || clean.contains("badlo") ||
+            clean.contains("badal") || clean.contains("bodlao") || clean.contains("lagao") ||
+            clean.contains("koro") || clean.contains("karo") || clean.contains("set") ||
+            clean.contains("enable") || clean.contains("disable") || clean.contains("on") ||
+            clean.contains("off") || clean.contains("চেঞ্জ") || clean.contains("বদলা") ||
+            clean.contains("बदलो") || clean.contains("चेंज") || clean.contains("लगाओ")
+        if (changeVerb) {
+            return ParsedCommandResult(JarvisCommand.ChangeVoice(targetVoice = clean, action = "change"), 0.97f, "CHANGE_VOICE")
         }
         return null
     }

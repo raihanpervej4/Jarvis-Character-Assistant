@@ -122,6 +122,21 @@ class CommandExecutor(
             is JarvisCommand.RecallBirthday -> memoryManager.getBirthdayResponse()
             is JarvisCommand.RecallFavoriteSong -> memoryManager.getFavoriteSongResponse()
             is JarvisCommand.RecallRoutine -> memoryManager.getRoutineResponse()
+            is JarvisCommand.LockPhone -> com.jarvis.assistant.automation.phone.DeviceLockController.lockPhone(
+                com.jarvis.assistant.JarvisApp.instance,
+                speakConfirmation = true
+            ).message
+            is JarvisCommand.UnlockPhone -> com.jarvis.assistant.automation.phone.DeviceLockController.unlockPhone(
+                com.jarvis.assistant.JarvisApp.instance,
+                speakConfirmation = true
+            ).message
+            is JarvisCommand.ChangeVoice -> com.jarvis.assistant.audio.VoiceSwitcherManager.applyVoiceCommand(
+                context = com.jarvis.assistant.JarvisApp.instance,
+                rawTarget = command.targetVoice,
+                actionHint = command.action,
+                speakConfirmation = true,
+                delayRestartForLiveTool = false
+            ).message
             is JarvisCommand.GoToBackground -> "Going to background."
         }
     }

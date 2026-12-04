@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
+import android.telecom.TelecomManager
 import android.util.Log
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.automation.accessibility.JarvisAccessibilityService
 import com.jarvis.assistant.automation.contacts.ContactResolutionResult
 import com.jarvis.assistant.automation.contacts.ContactResolver
 import com.jarvis.assistant.util.ActivityLauncherHelper
@@ -137,6 +140,9 @@ class SmartVoiceCaller(
             )
         }
         pendingCall = contact
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            requestCallPhonePermissionIfActivityVisible()
+        }
         val msg = "Contact: ${contact.name} | Number: ${contact.phoneNumber}\nBoss, kya main call laga doon?"
         return CallPrepareOutcome.ReadyForConfirmation(contact, msg)
     }
@@ -172,19 +178,38 @@ class SmartVoiceCaller(
         }
 
         return try {
-            val action = if (hasCallPermission) Intent.ACTION_CALL else Intent.ACTION_DIAL
-            val intent = Intent(action, Uri.parse("tel:${Uri.encode(contact.phoneNumber)}")).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val cleanNumber = contact.phoneNumber.trim()
+            val telUri = Uri.fromParts("tel", cleanNumber, null)
+
+            var placedDirect = false
+            if (hasCallPermission) {
+                val callIntent = Intent(Intent.ACTION_CALL, telUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val launched = ActivityLauncherHelper.startActivitySafely(context, callIntent)
+                if (!launched) {
+                    val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+                    tm?.placeCall(telUri, Bundle())
+                }
+                placedDirect = true
+            } else {
+                val dialIntent = Intent(Intent.ACTION_DIAL, telUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                ActivityLauncherHelper.startActivitySafely(context, dialIntent)
+                // If user hasn't granted CALL_PHONE yet, ask Accessibility (if enabled) to tap Call
+                // automatically inside the Dialer instead of leaving the number un-dialed.
+                JarvisAccessibilityService.instance?.armDialerAutoCallTap()
             }
-            ActivityLauncherHelper.startActivitySafely(context, intent)
-            val msg = if (hasCallPermission) {
+
+            val msg = if (placedDirect) {
                 "Boss, ${contact.name} (${contact.phoneNumber}) ko call laga rahi hoon."
             } else {
-                "Boss, direct call permission nahi hai isliye ${contact.name} (${contact.phoneNumber}) dialer mein khol diya hai, aur CALL_PHONE permission maang li hai."
+                "Boss, CALL_PHONE permission abhi grant nahi hui hai—dialer khol diya hai. Ek baar Call permission Allow kar dijiye toh har baar direct call lagegi."
             }
             CallExecutionOutcome(
                 initiated = true,
-                usedDirectCall = hasCallPermission,
+                usedDirectCall = placedDirect,
                 message = msg,
                 contact = contact
             )

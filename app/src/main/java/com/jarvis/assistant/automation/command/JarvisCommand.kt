@@ -42,4 +42,10 @@ sealed class JarvisCommand {
         val targetFilter: String = "",
         val userSpeech: String = ""
     ) : JarvisCommand()
+    object LockPhone : JarvisCommand()
+    object UnlockPhone : JarvisCommand()
+    data class ChangeVoice(
+        val targetVoice: String = "",
+        val action: String = "change"
+    ) : JarvisCommand()
 }

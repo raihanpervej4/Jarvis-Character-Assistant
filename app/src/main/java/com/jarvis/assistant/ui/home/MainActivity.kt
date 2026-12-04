@@ -32,6 +32,7 @@ import com.jarvis.assistant.util.PermissionHelper
 import com.jarvis.assistant.util.ThemeManager
 import com.jarvis.assistant.vision.ScreenCaptureManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
@@ -65,6 +66,14 @@ class MainActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG
             ).show()
         }
+    }
+
+    private var askedCallPermissionsThisLaunch = false
+
+    private val requestCallPermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        checkPermissionsAndStart()
     }
 
     private val requestNotificationPermissionLauncher = registerForActivityResult(
@@ -232,6 +241,19 @@ class MainActivity : AppCompatActivity() {
         } else {
             applySystemBarsForTab(currentTab)
         }
+        applyRgbEdgeLightConfig()
+    }
+
+    private fun applyRgbEdgeLightConfig() {
+        val prefs = JarvisApp.instance.preferences
+        binding.rgbEdgeGlowView.applyConfig(
+            enabled = prefs.rgbEdgeLightEnabled,
+            preset = prefs.rgbEdgePreset,
+            mode = prefs.rgbEdgeMode,
+            thicknessDp = prefs.rgbEdgeThicknessDp,
+            glowIntensity = prefs.rgbEdgeIntensity,
+            speed = prefs.rgbEdgeSpeed
+        )
     }
 
     private fun setupNavigationDock() {
@@ -300,6 +322,13 @@ class MainActivity : AppCompatActivity() {
 
         applySystemBarsForTab(tab)
         updateDockUI(tab)
+
+        if (previousTab == TAB_CHAT && tab != TAB_CHAT) {
+            val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            currentFocus?.let { focused ->
+                imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+            }
+        }
     }
 
     private fun applySystemBarsForTab(tab: Int) {
@@ -401,6 +430,16 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        if (!askedCallPermissionsThisLaunch) {
+            val missing = listOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_CONTACTS)
+                .filter { androidx.core.content.ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+            if (missing.isNotEmpty()) {
+                askedCallPermissionsThisLaunch = true
+                requestCallPermissionsLauncher.launch(missing.toTypedArray())
+                return
+            }
+        }
+
         if (!PermissionHelper.hasBatteryOptimizationPermission(this)) {
             showBatteryPermissionDialog()
             return
@@ -433,6 +472,16 @@ class MainActivity : AppCompatActivity() {
                             setAnchorView(binding.bottomDock)
                             show()
                         }
+                    }
+                }
+                launch {
+                    combine(viewModel.conversationState, viewModel.audioFrequency) { state, freq ->
+                        val active = state == ConversationState.SPEAKING ||
+                            state == ConversationState.LISTENING ||
+                            state == ConversationState.THINKING
+                        active to freq.amplitude
+                    }.collect { (active, amplitude) ->
+                        binding.rgbEdgeGlowView.setVoiceState(active, amplitude)
                     }
                 }
             }

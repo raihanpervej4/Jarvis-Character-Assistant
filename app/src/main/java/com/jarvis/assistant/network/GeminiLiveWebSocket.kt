@@ -314,7 +314,7 @@ class GeminiLiveWebSocket(
                         // 2d. instagram_automation
                         put(JSONObject().apply {
                             put("name", "instagram_automation")
-                            put("description", "Executes voice-controlled Instagram automation using official Instagram APIs (with Accessibility fallback) for Bengali, Hindi, and English commands. Use for opening Instagram, checking DMs, replying to all DMs (ask confirmation first), uploading a photo/video (ask confirmation first), writing captions, checking latest post comments, replying to comments (ask confirmation first), telling follower count, or stopping/enabling Instagram automation.")
+                            put("description", "Executes voice-controlled Instagram automation directly via Android Accessibility (ZERO Meta/Instagram API key needed!). Use for opening Instagram, checking DMs, replying to DMs (ask confirmation first), opening Create to upload photo/video (ask confirmation first), writing captions, checking latest post comments, replying to comments (ask confirmation first), checking Profile/followers, or toggling automation.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
@@ -700,13 +700,13 @@ class GeminiLiveWebSocket(
                         // 19. press_key
                         put(JSONObject().apply {
                             put("name", "press_key")
-                            put("description", "Executes system-level navigation gestures: 'back', 'home', or 'recents'.")
+                            put("description", "Executes system-level navigation & screen gestures: 'back', 'home', 'recents', 'notifications', 'quick_settings', or 'double_tap' (like Reels/posts).")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
                                     put("key", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "The system action: 'back', 'home', or 'recents'.")
+                                        put("description", "The system action: 'back', 'home', 'recents', 'notifications', 'quick_settings', or 'double_tap'.")
                                     })
                                 })
                                 put("required", JSONArray().put("key"))
@@ -736,6 +736,42 @@ class GeminiLiveWebSocket(
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject())
+                            })
+                        })
+
+                        // 22. control_phone_lock
+                        put(JSONObject().apply {
+                            put("name", "control_phone_lock")
+                            put("description", "Locks or unlocks the phone screen on voice command (e.g. 'phone lock karo', 'screen lock kore dao', 'phone unlock karo', 'lock kholo', 'unlock my phone').")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Action to perform: 'lock' or 'unlock'.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
+                            })
+                        })
+
+                        // 23. change_jarvis_voice
+                        put(JSONObject().apply {
+                            put("name", "change_jarvis_voice")
+                            put("description", "Changes JARVIS's own speaking voice on voice command (e.g. 'change your voice', 'apni aawaz change karo', 'ladki ki aawaz lagao', 'male voice lagao', 'Kore voice lagao', 'Aoede voice', 'list voices', 'turn on/off ElevenLabs voice').")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "'change' (default) or 'list' to list available voices.")
+                                    })
+                                    put("voice_name", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional requested voice or style: 'Aoede', 'Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'female', 'male', 'next', 'Sarah', 'Aria', 'Rachel', 'elevenlabs on', 'elevenlabs off'.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
                             })
                         })
 

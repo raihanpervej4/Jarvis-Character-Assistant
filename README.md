@@ -4,14 +4,15 @@ An Android voice assistant built with Kotlin, Gemini Live, on-device voice compo
 
 ## Download APK
 
-- **Latest Release APK (Direct Download):** [Download Jarvis-Character-Debug.apk (Build #10)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
+- **Latest Release APK (Direct Download):** [Download Jarvis-Character-Debug.apk (Part 8 • v1.8.8)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
 - **All GitHub Releases:** [GitHub Releases Page](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases)
 
 ### All JARVIS APK Builds on GitHub
 
 | Release | Included Features | Download |
 | --- | --- | --- |
-| **Build #10 (Latest)** | Smart Voice Calling + Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-10/Jarvis-Character-Debug.apk) |
+| **Part 8 (Latest • v1.8.8)** | Universal Accessibility Typing & Full Instagram/Telegram/App Control (Zero API), ElevenLabs Custom Voice, Voice-Controlled Self Voice Switch, RGB Screen Edge Light, Talkative Companion, Voice Lock/Unlock & Auto-Dial Fix | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/part-8/Jarvis-Character-Debug.apk) |
+| **Build #10** | Smart Voice Calling + Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-10/Jarvis-Character-Debug.apk) |
 | **Build #9** | Smart Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-9/Jarvis-Character-Debug.apk) |
 | **Build #8** | Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation (1st compiled build) | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-8/Jarvis-Character-Debug.apk) |
 | **Build #5** | Raihan Official 7 rebranding + Social Media Voice Commands (Telegram, YouTube, Instagram) | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-5/Jarvis-Character-Debug.apk) |
@@ -27,7 +28,7 @@ An Android voice assistant built with Kotlin, Gemini Live, on-device voice compo
 - Minimum Android version: Android 8.0 (API 26)
 - Compile and target SDK: 34
 - Java/Kotlin target: 17
-- Current app version: 1.8.7 (version code 143)
+- Current app version: 1.8.8 (version code 144)
 
 ## Getting started
 

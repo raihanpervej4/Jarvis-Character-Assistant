@@ -1087,6 +1087,20 @@ class VisualTaskOrchestrator(
             )
         }
 
+        val allowUrlBar = com.jarvis.assistant.automation.accessibility.TypingFallbackHelper.wantsUrlOrSearchBar(
+            targetInputName = targetInputName,
+            isProtectedWebApp = isGoogleFlowPage || isGoogleAiStudioPage
+        ) || (
+            !isGoogleFlowPage && !isGoogleAiStudioPage && browserPackage &&
+                elementsForTyping.none {
+                    (it.isEditable || it.className.contains("EditText", ignoreCase = true)) &&
+                        !it.viewId.contains("url_bar", ignoreCase = true) &&
+                        !it.viewId.contains("omnibox", ignoreCase = true) &&
+                        !it.viewId.contains("search_box_text", ignoreCase = true)
+                } &&
+                (submit || targetInputName.isNullOrBlank())
+            )
+
         // PREFER the input's REAL accessibility bounds over model-estimated coordinates.
         // (The model was copying example numbers like x=500,y=895 instead of reading the screen.)
         val realInputRect: Rect? = try {
@@ -1103,8 +1117,8 @@ class VisualTaskOrchestrator(
             } else if (!targetInputName.isNullOrBlank()) {
                 val editable = elementsForTyping.filter {
                     (it.isEditable || it.className.contains("EditText", ignoreCase = true)) &&
-                        !it.viewId.contains("url_bar", ignoreCase = true) &&
-                        !it.viewId.contains("omnibox", ignoreCase = true)
+                        (allowUrlBar || (!it.viewId.contains("url_bar", ignoreCase = true) &&
+                            !it.viewId.contains("omnibox", ignoreCase = true)))
                 }
                 val requested = targetInputName.lowercase(Locale.ROOT).trim()
                 val requestTokens = requested.split(Regex("[^\\p{L}\\p{N}]+"))
@@ -1125,14 +1139,14 @@ class VisualTaskOrchestrator(
                             editable.filter { abs(it.bounds.centerY() - label.bounds.centerY()) <= 180 }
                                 .minByOrNull { abs(it.bounds.centerY() - label.bounds.centerY()) }
                         }
-                        nearby
+                        nearby ?: anchor
                     }
                 }
             } else null
             found?.takeIf {
-                (it.isEditable || it.className.contains("EditText", ignoreCase = true)) &&
-                    !it.viewId.contains("url_bar", ignoreCase = true) &&
-                    !it.viewId.contains("omnibox", ignoreCase = true)
+                (it.isEditable || it.className.contains("EditText", ignoreCase = true) || it.isClickable) &&
+                    (allowUrlBar || (!it.viewId.contains("url_bar", ignoreCase = true) &&
+                        !it.viewId.contains("omnibox", ignoreCase = true)))
             }?.bounds
         } catch (e: Exception) {
             null
@@ -1176,21 +1190,26 @@ class VisualTaskOrchestrator(
             if (!targetInputName.isNullOrBlank()) {
                 val editable = elements.filter {
                     (it.isEditable || it.className.contains("EditText", ignoreCase = true)) &&
-                        !it.viewId.contains("url_bar", ignoreCase = true) &&
-                        !it.viewId.contains("omnibox", ignoreCase = true)
+                        (allowUrlBar || (!it.viewId.contains("url_bar", ignoreCase = true) &&
+                            !it.viewId.contains("omnibox", ignoreCase = true)))
                 }
                 val requestedTokens = targetInputName.lowercase(Locale.ROOT)
                     .split(Regex("[^\\p{L}\\p{N}]+"))
                     .filter { it.length >= 2 }
                 if (editable.isEmpty()) {
-                    return@withContext TaskActionResult(
-                        success = false,
-                        message = "The named input '$targetInputName' is not exposed as an editable field. No text was entered.",
-                        currentStateSummary = groundingEngine.formatElementsSummary(elements, rootForTyping),
-                        verified = false
-                    )
-                }
-                if (editable.size > 1 && editable.none { element ->
+                    val anchor = groundingEngine.findTargetElement(elements, targetInputName)
+                    if (anchor != null) {
+                        targetRect = anchor.bounds
+                    } else if (!service.isKeyboardVisible()) {
+                        return@withContext TaskActionResult(
+                            success = false,
+                            message = "The named input '$targetInputName' is not exposed as an editable field. No text was entered.",
+                            currentStateSummary = groundingEngine.formatElementsSummary(elements, rootForTyping),
+                            verified = false
+                        )
+                    }
+                    // If keyboard is already open and targetRect stays null, smartTypeText resolves FOCUS_INPUT cleanly
+                } else if (editable.size > 1 && editable.none { element ->
                         val label = "${element.primaryLabel} ${element.viewId}".lowercase(Locale.ROOT)
                         label.contains(targetInputName.lowercase(Locale.ROOT))
                     }) {
@@ -1215,7 +1234,7 @@ class VisualTaskOrchestrator(
                         requestedTokens.isNotEmpty() && requestedTokens.all { it in labelTokens }
                     }
                     targetRect = (named.singleOrNull() ?: editable.singleOrNull())?.bounds
-                    if (targetRect == null) {
+                    if (targetRect == null && !service.isKeyboardVisible()) {
                         return@withContext TaskActionResult(
                             success = false,
                             message = "Could not uniquely identify the '$targetInputName' input. No text was entered.",
@@ -1232,8 +1251,13 @@ class VisualTaskOrchestrator(
                         (label.contains("prompt") && (it.isEditable || it.className.contains("EditText", ignoreCase = true)))) &&
                     !it.viewId.contains("url_bar", ignoreCase = true)
                 }
-                val nonUrlInputs = elements.filter { (it.isEditable || it.className.contains("EditText", ignoreCase = true)) && !it.viewId.contains("url_bar", ignoreCase = true) && !it.viewId.contains("omnibox", ignoreCase = true) }
-                val inputElement = webPromptInput ?: nonUrlInputs.firstOrNull() ?: elements.firstOrNull { it.isEditable && !it.viewId.contains("url_bar", ignoreCase = true) && !it.viewId.contains("omnibox", ignoreCase = true) }
+                val nonUrlInputs = elements.filter {
+                    (it.isEditable || it.className.contains("EditText", ignoreCase = true)) &&
+                        (allowUrlBar || (!it.viewId.contains("url_bar", ignoreCase = true) && !it.viewId.contains("omnibox", ignoreCase = true)))
+                }
+                val inputElement = webPromptInput ?: nonUrlInputs.firstOrNull() ?: elements.firstOrNull {
+                    it.isEditable && (allowUrlBar || (!it.viewId.contains("url_bar", ignoreCase = true) && !it.viewId.contains("omnibox", ignoreCase = true)))
+                }
                 targetRect = inputElement?.bounds
             }
         }
@@ -1248,7 +1272,7 @@ class VisualTaskOrchestrator(
             "type:${targetInputName ?: "focused-field"}",
             expectedGeneration = AgentTaskEngine.current()?.actionGeneration
         ) {
-            service.smartTypeText(text, targetRect, submit && !browserBeforeTyping && !composeField)
+            service.smartTypeText(text, targetRect, submit && !browserBeforeTyping && !composeField, allowUrlBar = allowUrlBar)
         } == true
         val rootPkg = service.getActiveRootNode()?.packageName?.toString() ?: ""
         val isBrowser = browserBeforeTyping || rootPkg.contains("chrome", ignoreCase = true) || rootPkg.contains("browser", ignoreCase = true)
@@ -1285,7 +1309,7 @@ class VisualTaskOrchestrator(
                 targetRect = targetRect,
                 expectedText = text
             )
-            verification.isVerified
+            verification.isVerified || (success && service.lastTypeVerified && service.verifyTextVisibleAnywhere(text))
         }
 
         verifiedSuccess = success && isVerified

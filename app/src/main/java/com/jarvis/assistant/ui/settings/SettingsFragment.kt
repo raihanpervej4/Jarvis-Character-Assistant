@@ -177,6 +177,33 @@ class SettingsFragment : Fragment() {
             binding.tvNotificationReaderBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
             binding.tvNotificationReaderSubtitle.text = "OFF • Tap to turn on & view history"
         }
+
+        // ElevenLabs Custom Voice status
+        if (preferences.isElevenLabsReady()) {
+            binding.tvElevenLabsBadge.text = "ON"
+            binding.tvElevenLabsBadge.setTextColor(Color.parseColor("#10B981"))
+            binding.tvElevenLabsBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            binding.tvElevenLabsSubtitle.text = "Active • Voice: ${preferences.elevenLabsVoiceName.ifBlank { preferences.elevenLabsVoiceId }}"
+        } else {
+            binding.tvElevenLabsBadge.text = "OFF"
+            binding.tvElevenLabsBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+            binding.tvElevenLabsBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvElevenLabsSubtitle.text = "OFF • Tap to configure ElevenLabs API Key & Voice"
+        }
+
+        // RGB Screen Edge Light status
+        if (preferences.rgbEdgeLightEnabled) {
+            binding.tvRgbEdgeBadge.text = "ON"
+            binding.tvRgbEdgeBadge.setTextColor(Color.parseColor("#10B981"))
+            binding.tvRgbEdgeBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            val styleName = com.jarvis.assistant.ui.effects.RgbEdgePalette.presetDisplayName(preferences.rgbEdgePreset)
+            binding.tvRgbEdgeSubtitle.text = "Active • $styleName glow around screen border"
+        } else {
+            binding.tvRgbEdgeBadge.text = "OFF"
+            binding.tvRgbEdgeBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+            binding.tvRgbEdgeBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvRgbEdgeSubtitle.text = "OFF • Tap to enable RGB edge border glow"
+        }
     }
 
     private fun setupClickListeners() {
@@ -222,6 +249,10 @@ class SettingsFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.notifications.SmartNotificationReaderActivity::class.java))
         }
 
+        binding.rowElevenLabsVoice.setOnClickListener {
+            startActivity(Intent(requireContext(), ElevenLabsSettingsActivity::class.java))
+        }
+
         // Section 2: System & Intelligence Data
         binding.rowApiConnection.setOnClickListener {
             startActivity(Intent(requireContext(), ApiConnectionActivity::class.java))
@@ -237,6 +268,10 @@ class SettingsFragment : Fragment() {
 
         binding.rowOverlayAvatars.setOnClickListener {
             startActivity(Intent(requireContext(), OverlayAvatarActivity::class.java))
+        }
+
+        binding.rowRgbEdgeLight.setOnClickListener {
+            startActivity(Intent(requireContext(), RgbEdgeLightActivity::class.java))
         }
 
         binding.rowApplications.setOnClickListener {

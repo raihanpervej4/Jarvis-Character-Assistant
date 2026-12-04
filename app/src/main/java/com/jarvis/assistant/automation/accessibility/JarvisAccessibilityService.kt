@@ -194,6 +194,9 @@ class JarvisAccessibilityService : AccessibilityService() {
     private var youTubeSubscribeArmTime = 0L
 
     private var isWaitingForYouTubeFullscreen = false
+
+    private var isWaitingForDialerCallTap = false
+    private var dialerCallArmTime = 0L
     private var youTubeFullscreenArmTime = 0L
 
     private var isWaitingForWhatsAppDelete = false
@@ -278,6 +281,16 @@ class JarvisAccessibilityService : AccessibilityService() {
                 attemptClickFirstYouTubeVideo(0)
             } else {
                 isWaitingForYouTubePlay = false
+            }
+        }
+
+        if (isWaitingForDialerCallTap &&
+            (pkg.contains("dialer", true) || pkg.contains("contacts", true) || pkg.contains("telecom", true) || pkg.contains("phone", true))
+        ) {
+            if (System.currentTimeMillis() - dialerCallArmTime < 4500L) {
+                attemptDialerCallTap()
+            } else {
+                isWaitingForDialerCallTap = false
             }
         }
 
@@ -493,12 +506,17 @@ class JarvisAccessibilityService : AccessibilityService() {
         for (id in entryIds) {
             val nodes = root.findAccessibilityNodeInfosByViewId(id)
             for (node in nodes) {
-                val currentText = node.text?.toString()?.trim() ?: ""
-                if (currentText.isBlank()) {
+                if (isNodeShowingHintOnly(node)) {
+                    node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                     val args = Bundle().apply {
                         putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, targetText)
                     }
-                    val set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    var set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                    if (!set) {
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("JarvisWhatsApp", targetText))
+                        set = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                    }
                     Log.i(TAG, "Injected text into WhatsApp entry field: success=$set")
                     return
                 }
@@ -510,13 +528,18 @@ class JarvisAccessibilityService : AccessibilityService() {
     }
 
     private fun findAndInjectEditText(node: AccessibilityNodeInfo, text: String): Boolean {
-        if (node.className?.toString()?.contains("EditText") == true) {
-            val currentText = node.text?.toString()?.trim() ?: ""
-            if (currentText.isBlank()) {
+        if (isEditableNode(node)) {
+            if (isNodeShowingHintOnly(node)) {
+                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
                 val args = Bundle().apply {
                     putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
                 }
-                val set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                var set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                if (!set) {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    clipboard?.setPrimaryClip(ClipData.newPlainText("JarvisInput", text))
+                    set = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                }
                 Log.i(TAG, "Injected text into generic EditText: success=$set")
                 return true
             }
@@ -563,6 +586,78 @@ class JarvisAccessibilityService : AccessibilityService() {
         whatsAppCallTaps = 0
         Log.i(TAG, "Armed for WhatsApp auto-call (video=$video)")
         handler.postDelayed({ pollWhatsAppCall(1) }, 700)
+    }
+
+    /**
+     * Fallback for devices lacking CALL_PHONE permission where Android opens ACTION_DIAL
+     * with the phone number populated: finds and taps the Dial/Call button automatically.
+     */
+    fun armDialerAutoCallTap() {
+        isWaitingForDialerCallTap = true
+        dialerCallArmTime = System.currentTimeMillis()
+        Log.i(TAG, "Armed dialer auto-call button tap")
+        handler.postDelayed({ pollDialerCallTap(1) }, 550)
+    }
+
+    private fun pollDialerCallTap(attempt: Int) {
+        if (!isWaitingForDialerCallTap || attempt > 8 || System.currentTimeMillis() - dialerCallArmTime > 4500L) {
+            isWaitingForDialerCallTap = false
+            return
+        }
+        if (attemptDialerCallTap()) {
+            isWaitingForDialerCallTap = false
+            return
+        }
+        handler.postDelayed({ pollDialerCallTap(attempt + 1) }, 450)
+    }
+
+    private fun attemptDialerCallTap(): Boolean {
+        val root = getAppRootNode() ?: getActiveRootNode() ?: return false
+        val pkg = root.packageName?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        if (!pkg.contains("dialer") && !pkg.contains("contacts") && !pkg.contains("telecom") && !pkg.contains("phone")) {
+            return false
+        }
+
+        val dialIds = listOf(
+            "com.google.android.dialer:id/dialpad_floating_action_button",
+            "com.android.dialer:id/dialpad_floating_action_button",
+            "com.samsung.android.dialer:id/dialButton",
+            "com.android.contacts:id/dialButton"
+        )
+        for (id in dialIds) {
+            val matches = root.findAccessibilityNodeInfosByViewId(id)
+            val node = matches.firstOrNull { it.isVisibleToUser && it.isEnabled }
+            if (node != null && clickNodeAndTap(node)) {
+                isWaitingForDialerCallTap = false
+                Log.i(TAG, "Auto-tapped dialer Call button via ID: $id")
+                return true
+            }
+        }
+
+        fun findCallFab(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            val vid = node.viewIdResourceName?.lowercase(Locale.ROOT).orEmpty()
+            val desc = node.contentDescription?.toString()?.lowercase(Locale.ROOT).orEmpty()
+            val looksCallBtn = vid.contains("dialpad_floating_action") ||
+                vid.contains("dial_btn") || vid.contains("call_btn") || vid.contains("dialbutton") ||
+                (node.isClickable && (desc == "dial" || desc == "call" || desc == "make call" || desc == "place call"))
+            if (looksCallBtn && node.isVisibleToUser && node.isEnabled) {
+                return node
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i) ?: continue
+                val res = findCallFab(child)
+                if (res != null) return res
+            }
+            return null
+        }
+
+        val btn = findCallFab(root)
+        if (btn != null && clickNodeAndTap(btn)) {
+            isWaitingForDialerCallTap = false
+            Log.i(TAG, "Auto-tapped dialer Call button via node match")
+            return true
+        }
+        return false
     }
 
     private fun pollWhatsAppCall(attempt: Int) {
@@ -1543,49 +1638,126 @@ class JarvisAccessibilityService : AccessibilityService() {
         return null
     }
 
-    fun verifyNodeText(node: AccessibilityNodeInfo?, expectedText: String): Boolean {
-        if (node == null) return false
-        val current = node.text?.toString()?.trim() ?: ""
-        val exp = expectedText.trim()
-        if (exp.isEmpty()) return true
-        return current.contains(exp, ignoreCase = true) ||
-               (current.isNotEmpty() && exp.contains(current, ignoreCase = true) && current.length >= 3)
+    fun lockDeviceScreen(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+            } catch (e: Exception) {
+                Log.w(TAG, "lockDeviceScreen failed: ${e.message}")
+                false
+            }
+        } else {
+            false
+        }
     }
 
-    fun smartTypeText(textToType: String, targetRect: Rect? = null, submit: Boolean = false): Boolean {
+    fun performLockScreenSwipeUp(): Boolean {
+        return try {
+            val dm = resources.displayMetrics
+            val cx = dm.widthPixels / 2f
+            val startY = dm.heightPixels * 0.80f
+            val endY = dm.heightPixels * 0.25f
+            val path = Path().apply {
+                moveTo(cx, startY)
+                lineTo(cx, endY)
+            }
+            val gesture = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(path, 0, 260))
+                .build()
+            dispatchGesture(gesture, null, null)
+        } catch (e: Exception) {
+            Log.w(TAG, "performLockScreenSwipeUp failed: ${e.message}")
+            false
+        }
+    }
+
+    private fun isEditableNode(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null) return false
+        if (node.isEditable) return true
+        val cls = node.className?.toString().orEmpty()
+        return cls.contains("EditText", ignoreCase = true) ||
+            cls.contains("AutoCompleteTextView", ignoreCase = true) ||
+            cls.contains("SearchAutoComplete", ignoreCase = true)
+    }
+
+    private fun isNodeShowingHintOnly(node: AccessibilityNodeInfo?): Boolean {
+        if (node == null) return true
+        val rawText = node.text?.toString()
+        val isHintFlag = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText
+        val hintText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) node.hintText?.toString() else null
+        return TypingFallbackHelper.isLikelyHintText(rawText, hintText, isHintFlag)
+    }
+
+    fun verifyNodeText(node: AccessibilityNodeInfo?, expectedText: String): Boolean {
+        if (node == null) return false
+        if (isNodeShowingHintOnly(node)) return expectedText.trim().isEmpty()
+        return TypingFallbackHelper.isTextMatch(node.text?.toString(), expectedText)
+    }
+
+    fun smartTypeText(
+        textToType: String,
+        targetRect: Rect? = null,
+        submit: Boolean = false,
+        allowUrlBar: Boolean = false
+    ): Boolean {
         lastTypeVerified = false
         if (textToType.isBlank()) {
             Log.w(TAG, "smartTypeText refused blank input")
             return false
         }
-        Log.i(TAG, "smartTypeText starting (length=${textToType.length}, targeted=${targetRect != null}, submit=$submit)")
+        Log.i(TAG, "smartTypeText starting (length=${textToType.length}, targeted=${targetRect != null}, submit=$submit, allowUrlBar=$allowUrlBar)")
 
         if (targetRect != null && targetRect.width() > 0 && targetRect.height() > 0) {
-            if (!performClickAtRect(targetRect)) return false
-            Thread.sleep(100)
+            if (!performClickAtRect(targetRect)) {
+                Log.w(TAG, "smartTypeText click at targetRect failed; continuing with input-focus resolution")
+            }
+            // Wait briefly for soft keyboard animation / expanded search field transition
+            Thread.sleep(240)
         }
 
         val appRoot = getAppRootNode() ?: getActiveRootNode() ?: return false
-        val inBrowser = (appRoot.packageName?.toString() ?: "").let {
-            it.contains("chrome", ignoreCase = true) || it.contains("browser", ignoreCase = true)
+
+        fun resolveFocusedEditable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: findNodeWithInputFocus(root)
+            if (focused != null && (allowUrlBar || !isUrlBarNode(focused)) &&
+                (isEditableNode(focused) || focused.isFocusable)
+            ) {
+                return focused
+            }
+            return null
+        }
+
+        fun resolveWindowFocusedEditable(): AccessibilityNodeInfo? {
+            return try {
+                for (w in windows) {
+                    if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+                    val wRoot = w.root ?: continue
+                    val f = resolveFocusedEditable(wRoot)
+                    if (f != null) return f
+                }
+                null
+            } catch (_: Exception) {
+                null
+            }
         }
 
         fun editableAt(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
             if (targetRect != null && targetRect.width() > 0) {
                 var node = findNodeCoveringRect(root, targetRect)
                 while (node != null) {
-                    if (node.isEditable || node.className?.toString()?.contains("EditText", true) == true) return node
+                    if (isEditableNode(node) && (allowUrlBar || !isUrlBarNode(node))) return node
                     node = node.parent
                 }
-                return null
             }
-            return root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                ?: findNodeWithInputFocus(root)
-                ?: findFirstEditableNode(root)
+            // Keyboard opening shifts bottom EditTexts or opens a new Search toolbar input;
+            // fall back cleanly to the currently focused input before searching all editable nodes.
+            return resolveFocusedEditable(root)
+                ?: resolveWindowFocusedEditable()
+                ?: findFirstEditableNode(root, allowUrlBar = allowUrlBar)
         }
 
         var target = editableAt(appRoot)
-        if (target != null && isUrlBarNode(target)) {
+        if (target != null && !allowUrlBar && isUrlBarNode(target)) {
             Log.w(TAG, "smartTypeText refused browser URL/address bar")
             return false
         }
@@ -1595,14 +1767,15 @@ class JarvisAccessibilityService : AccessibilityService() {
         }
 
         fun currentTarget(): AccessibilityNodeInfo? {
-            val freshRoot = getActiveRootNode() ?: getAppRootNode() ?: return null
+            val freshRoot = getAppRootNode() ?: getActiveRootNode() ?: return null
             return editableAt(freshRoot)
         }
+
         fun textEqualsExpected(node: AccessibilityNodeInfo?): Boolean {
-            val current = node?.text?.toString()?.replace("\r\n", "\n")?.trim().orEmpty()
-            val expected = textToType.replace("\r\n", "\n").trim()
-            return current == expected
+            if (node == null || isNodeShowingHintOnly(node)) return false
+            return TypingFallbackHelper.isTextMatch(node.text?.toString(), textToType)
         }
+
         fun setValue(node: AccessibilityNodeInfo, value: String): Boolean {
             val args = Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
@@ -1610,11 +1783,33 @@ class JarvisAccessibilityService : AccessibilityService() {
             return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
         }
 
+        fun ensureFocused(node: AccessibilityNodeInfo): AccessibilityNodeInfo {
+            if (!node.isFocused) {
+                node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+                if (!node.isFocused) {
+                    node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                }
+                Thread.sleep(110)
+            }
+            return currentTarget() ?: node
+        }
+
+        fun verifyTypingResult(): Boolean {
+            repeat(4) { attempt ->
+                val cur = currentTarget()
+                if (textEqualsExpected(cur)) return true
+                if (!allowUrlBar && verifyTextVisibleAnywhere(textToType)) return true
+                if (attempt < 3) Thread.sleep(150)
+            }
+            return false
+        }
+
         // Repeated model tool calls become idempotent: matching text is success, never paste it again.
         if (textEqualsExpected(target)) {
             lastTypeVerified = true
             Log.i(TAG, "smartTypeText skipped duplicate request: the exact text is already present")
         } else {
+            target = ensureFocused(target)
             var setAccepted = false
             try {
                 setAccepted = setValue(target, textToType)
@@ -1623,59 +1818,85 @@ class JarvisAccessibilityService : AccessibilityService() {
             }
 
             if (setAccepted) {
-                Thread.sleep(180)
-                target = currentTarget()
-                lastTypeVerified = textEqualsExpected(target)
-                if (!lastTypeVerified) {
-                    // A successful SET_TEXT with no readable confirmation may already have changed
-                    // the UI. Do not paste on top of it; that was the source of repeated text.
-                    Log.w(TAG, "Text set was not read back exactly; refusing append-style fallback")
-                    return false
-                }
-            } else {
-                // Paste fallback is safe only after the current field has been verified empty.
-                // Clearing is done with ACTION_SET_TEXT, never by tapping an ambiguous clear icon.
-                val fresh = currentTarget() ?: target
-                val currentText = fresh.text?.toString().orEmpty()
-                if (currentText.isNotBlank()) {
-                    val cleared = try { setValue(fresh, "") } catch (_: Exception) { false }
-                    Thread.sleep(120)
-                    target = currentTarget()
-                    if (!cleared || !target?.text?.toString().isNullOrBlank()) {
-                        Log.w(TAG, "Existing input could not be safely cleared; refusing to append text")
-                        return false
+                lastTypeVerified = verifyTypingResult()
+            }
+
+            // Only attempt clipboard paste fallback if verified text is not yet present AND
+            // either SET_TEXT failed OR the field still reads empty/hint-only (safe against duplicates).
+            val postSetNode = currentTarget()
+            val fieldStillEmptyOrHint = postSetNode == null || isNodeShowingHintOnly(postSetNode)
+            if (!lastTypeVerified && (!setAccepted || fieldStillEmptyOrHint)) {
+                var pasteNode = postSetNode ?: target
+                val hasUserText = !isNodeShowingHintOnly(pasteNode) && !pasteNode.text?.toString().isNullOrBlank()
+                if (hasUserText) {
+                    val cleared = try { setValue(pasteNode, "") } catch (_: Exception) { false }
+                    if (!cleared) {
+                        val existingLen = pasteNode.text?.length ?: 0
+                        if (existingLen > 0) {
+                            val selArgs = Bundle().apply {
+                                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, 0)
+                                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, existingLen)
+                            }
+                            pasteNode.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
+                        }
+                    } else {
+                        Thread.sleep(100)
                     }
-                } else {
-                    target = fresh
+                    pasteNode = currentTarget() ?: pasteNode
                 }
 
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 try {
                     clipboard?.setPrimaryClip(ClipData.newPlainText("JarvisInput", textToType))
-                    val pasteTarget = currentTarget() ?: target ?: return false
-                    if (isUrlBarNode(pasteTarget)) return false
-                    val pasted = pasteTarget.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
-                        pasteTarget.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PASTE.id)
-                    if (!pasted) {
-                        Log.w(TAG, "Safe paste unavailable; no second typing strategy was attempted")
-                        return false
+                    pasteNode = ensureFocused(pasteNode)
+                    if (!allowUrlBar && isUrlBarNode(pasteNode)) return false
+
+                    // 2A: Native ACTION_PASTE
+                    val pasted = pasteNode.performAction(AccessibilityNodeInfo.ACTION_PASTE) ||
+                        pasteNode.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_PASTE.id)
+                    if (pasted) {
+                        lastTypeVerified = verifyTypingResult()
                     }
-                    Thread.sleep(180)
-                    lastTypeVerified = textEqualsExpected(currentTarget())
+
+                    // 2B: Long-press native floating Paste menu using live bounds
                     if (!lastTypeVerified) {
-                        Log.w(TAG, "Pasted text could not be verified exactly; refusing to retry and duplicate it")
-                        return false
+                        val liveRect = Rect()
+                        (currentTarget() ?: pasteNode).getBoundsInScreen(liveRect)
+                        val gestureRect = if (!liveRect.isEmpty) liveRect else targetRect
+                        if (gestureRect != null && !gestureRect.isEmpty && performLongPressAndPaste(gestureRect)) {
+                            lastTypeVerified = verifyTypingResult()
+                        }
+                    }
+
+                    // 2C: Gboard / IME clipboard suggestion strip chip
+                    if (!lastTypeVerified) {
+                        var chip: AccessibilityNodeInfo? = null
+                        repeat(3) {
+                            chip = findClipboardChipAcrossAllWindows(textToType)
+                            if (chip != null) return@repeat
+                            Thread.sleep(140)
+                        }
+                        if (chip != null && clickNodeAndTap(chip!!)) {
+                            lastTypeVerified = verifyTypingResult()
+                        }
                     }
                 } catch (e: Exception) {
-                    Log.w(TAG, "Safe paste failed: ${e.message}")
-                    return false
+                    Log.w(TAG, "Clipboard paste fallback failed: ${e.message}")
                 }
+            } else if (!lastTypeVerified && setAccepted) {
+                Log.w(TAG, "SET_TEXT accepted on non-empty field without exact match; refusing duplicate paste")
             }
         }
 
-        // Never auto-tap Send/Submit as a side effect of typing. Search/submit actions
-        // must be a separate, freshly inspected click; the service enforces send intent.
-        if (submit) Log.i(TAG, "Submit requested after typing; waiting for an explicit grounded submit action")
+        if (lastTypeVerified && submit) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val submitNode = currentTarget() ?: target
+                val imeDone = submitNode.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                Log.i(TAG, "Triggered ACTION_IME_ENTER after verified typing: $imeDone")
+            } else {
+                Log.i(TAG, "Submit requested after typing; waiting for an explicit grounded submit action")
+            }
+        }
         return lastTypeVerified
     }
 
@@ -1852,13 +2073,13 @@ class JarvisAccessibilityService : AccessibilityService() {
         return false
     }
 
-    fun findFirstEditableNode(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if ((node.isEditable || node.className?.toString()?.contains("EditText") == true) && !isUrlBarNode(node)) {
+    fun findFirstEditableNode(node: AccessibilityNodeInfo, allowUrlBar: Boolean = false): AccessibilityNodeInfo? {
+        if (isEditableNode(node) && (allowUrlBar || !isUrlBarNode(node))) {
             return node
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val res = findFirstEditableNode(child)
+            val res = findFirstEditableNode(child, allowUrlBar)
             if (res != null) return res
         }
         return null
@@ -1966,6 +2187,13 @@ class JarvisAccessibilityService : AccessibilityService() {
             "back" -> performGlobalAction(GLOBAL_ACTION_BACK)
             "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
             "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+            "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
+            "double_tap" -> {
+                val dm = resources.displayMetrics
+                clickAt(dm.widthPixels / 2f, dm.heightPixels / 2f)
+                handler.postDelayed({ clickAt(dm.widthPixels / 2f, dm.heightPixels / 2f) }, 90L)
+                true
+            }
             else -> false
         }
     }

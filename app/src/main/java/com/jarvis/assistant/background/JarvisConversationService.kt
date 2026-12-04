@@ -150,6 +150,7 @@ class JarvisConversationService : Service() {
                 if (_conversationState.value == ConversationState.SPEAKING) {
                     Log.i("JarvisService", "Manual interruption: stopping audio playback")
                     service.audioPlayer?.flush()
+                    com.jarvis.assistant.audio.ElevenLabsVoiceEngine.stopPlayback()
                     _conversationState.value = ConversationState.LISTENING
                 }
             }
@@ -231,7 +232,9 @@ class JarvisConversationService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var taskProgressOverlay: com.jarvis.assistant.ui.agent.TaskProgressOverlay? = null
+    private var rgbEdgeOverlayWindow: com.jarvis.assistant.ui.effects.RgbEdgeOverlayWindow? = null
     private var taskProgressOverlayJob: Job? = null
+    private var rgbEdgeOverlayJob: Job? = null
     private var overlayPermissionWarningTaskId: String? = null
     private val preferences by lazy { (applicationContext as JarvisApp).preferences }
 
@@ -496,6 +499,21 @@ class JarvisConversationService : Service() {
         initTts()
         headsetAudioRouter = com.jarvis.assistant.audio.HeadsetAudioRouter(applicationContext)
         taskProgressOverlay = com.jarvis.assistant.ui.agent.TaskProgressOverlay(this)
+        rgbEdgeOverlayWindow = com.jarvis.assistant.ui.effects.RgbEdgeOverlayWindow(this)
+        rgbEdgeOverlayJob = serviceScope.launch(Dispatchers.Main.immediate) {
+            combine(
+                JarvisApp.isAppForeground,
+                _conversationState,
+                _audioFrequency
+            ) { appFg, state, freq ->
+                val active = state == ConversationState.SPEAKING ||
+                    state == ConversationState.LISTENING ||
+                    state == ConversationState.THINKING
+                Triple(appFg, active, freq.amplitude)
+            }.collect { (appFg, active, amp) ->
+                rgbEdgeOverlayWindow?.sync(appFg, active, amp)
+            }
+        }
         taskProgressOverlayJob = serviceScope.launch(Dispatchers.Main.immediate) {
             combine(
                 com.jarvis.assistant.automation.agent.AgentTaskEngine.taskState,
@@ -869,6 +887,14 @@ class JarvisConversationService : Service() {
                                 return
                             }
                             audioChunksReceivedInTurn++
+                            val elevenReady = (application as? JarvisApp)?.preferences?.let {
+                                it.isElevenLabsReady() && it.elevenLabsLiveEnabled
+                            } == true
+                            if (elevenReady) {
+                                // Mute Gemini built-in PCM voice when ElevenLabs Live Voice is active;
+                                // the completed transcript is spoken via ElevenLabs in onTurnCompleted().
+                                return
+                            }
                             if (audioChunksReceivedInTurn % 25 == 1) {
                                 Log.d("JarvisService", "Streaming audio chunk #$audioChunksReceivedInTurn (${pcmData.size} bytes) to AudioPlayer")
                             }
@@ -1043,6 +1069,37 @@ class JarvisConversationService : Service() {
                                 rememberAutonomousSpokenUpdate(assistantTurnText)
                             }
                             audioPlayer?.notifyTurnComplete()
+                            val elevenLiveActive = (application as? JarvisApp)?.preferences?.let {
+                                it.isElevenLabsReady() && it.elevenLabsLiveEnabled
+                            } == true
+                            if (elevenLiveActive && assistantTurnText.isNotBlank() && !isAutonomousContinuationTurn) {
+                                val textToSpeak = assistantTurnText
+                                serviceScope.launch(Dispatchers.IO) {
+                                    val spoken = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.speakBlocking(
+                                        context = this@JarvisConversationService,
+                                        text = textToSpeak,
+                                        allowOverMusic = true,
+                                        respectDnd = false,
+                                        bypassCallGuard = true,
+                                        onStart = { setConversationState(ConversationState.SPEAKING) },
+                                        onComplete = {
+                                            if (_conversationState.value == ConversationState.SPEAKING) {
+                                                setConversationState(if (userTurnInProgress) ConversationState.LISTENING else ConversationState.IDLE)
+                                            }
+                                        }
+                                    )
+                                    if (!spoken) {
+                                        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                                            context = this@JarvisConversationService,
+                                            utteranceId = "live_fallback_${System.currentTimeMillis()}",
+                                            text = textToSpeak,
+                                            languageCode = "hi",
+                                            allowOverMusic = true,
+                                            respectDnd = false
+                                        )
+                                    }
+                                }
+                            }
                             audioChunksReceivedInTurn = 0
                             suppressAudioUntilTurnComplete = false
                             hasSpeechInCurrentUtterance = false
@@ -2197,6 +2254,43 @@ class JarvisConversationService : Service() {
                                 }
                             }
                         }
+                    }
+
+                    "control_phone_lock" -> {
+                        val lockAction = args.optString("action", "").trim().lowercase(Locale.ROOT)
+                        audioPlayer?.flush()
+                        val outcome = if (lockAction == "unlock" || lockAction == "open") {
+                            com.jarvis.assistant.automation.phone.DeviceLockController.unlockPhone(
+                                this@JarvisConversationService,
+                                speakConfirmation = false
+                            )
+                        } else {
+                            com.jarvis.assistant.automation.phone.DeviceLockController.lockPhone(
+                                this@JarvisConversationService,
+                                speakConfirmation = false
+                            )
+                        }
+                        result.put("success", outcome.success)
+                        result.put("requires_accessibility", outcome.requiresAccessibility)
+                        result.put("message", outcome.message)
+                    }
+
+                    "change_jarvis_voice" -> {
+                        val action = args.optString("action", "change").trim()
+                        val voiceName = args.optString("voice_name", "").trim()
+                        val res = com.jarvis.assistant.audio.VoiceSwitcherManager.applyVoiceCommand(
+                            context = this@JarvisConversationService,
+                            rawTarget = voiceName,
+                            actionHint = action,
+                            speakConfirmation = false,
+                            delayRestartForLiveTool = true
+                        )
+                        serviceScope.launch { _events.emit("🎙️ Voice -> ${res.selectedVoice} (${res.engine})") }
+                        result.put("success", res.success)
+                        result.put("selected_voice", res.selectedVoice)
+                        result.put("engine", res.engine)
+                        result.put("restarting_live_session", res.restartedLiveSession)
+                        result.put("message", res.message)
                     }
 
                     "set_volume" -> {
@@ -3521,8 +3615,12 @@ class JarvisConversationService : Service() {
     override fun onDestroy() {
         taskProgressOverlayJob?.cancel()
         taskProgressOverlayJob = null
+        rgbEdgeOverlayJob?.cancel()
+        rgbEdgeOverlayJob = null
         taskProgressOverlay?.remove()
         taskProgressOverlay = null
+        rgbEdgeOverlayWindow?.hide()
+        rgbEdgeOverlayWindow = null
         stopActiveConversation()
         exitStandbyListening()
         try {

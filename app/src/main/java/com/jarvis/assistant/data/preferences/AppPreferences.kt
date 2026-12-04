@@ -81,6 +81,19 @@ class AppPreferences(context: Context) {
         private const val KEY_INSTAGRAM_USER_ID = "key_instagram_user_id"
         private const val KEY_INSTAGRAM_USERNAME = "key_instagram_username"
         private const val KEY_INSTAGRAM_AUTOMATION_ENABLED = "key_instagram_automation_enabled"
+        private const val KEY_ELEVENLABS_ENABLED = "key_elevenlabs_enabled"
+        private const val KEY_ELEVENLABS_API_KEY = "key_elevenlabs_api_key"
+        private const val KEY_ELEVENLABS_VOICE_ID = "key_elevenlabs_voice_id"
+        private const val KEY_ELEVENLABS_VOICE_NAME = "key_elevenlabs_voice_name"
+        private const val KEY_ELEVENLABS_MODEL_ID = "key_elevenlabs_model_id"
+        private const val KEY_ELEVENLABS_LIVE_ENABLED = "key_elevenlabs_live_enabled"
+        private const val KEY_RGB_EDGE_ENABLED = "key_rgb_edge_enabled"
+        private const val KEY_RGB_EDGE_OVERLAY = "key_rgb_edge_overlay"
+        private const val KEY_RGB_EDGE_MODE = "key_rgb_edge_mode"
+        private const val KEY_RGB_EDGE_PRESET = "key_rgb_edge_preset"
+        private const val KEY_RGB_EDGE_THICKNESS = "key_rgb_edge_thickness"
+        private const val KEY_RGB_EDGE_INTENSITY = "key_rgb_edge_intensity"
+        private const val KEY_RGB_EDGE_SPEED = "key_rgb_edge_speed"
     }
 
     var isOwnerVoiceEnabled: Boolean
@@ -443,4 +456,68 @@ class AppPreferences(context: Context) {
     fun clearChatHistory() {
         prefs.edit().remove(KEY_CHAT_HISTORY).apply()
     }
+
+    var elevenLabsEnabled: Boolean
+        get() = prefs.getBoolean(
+            KEY_ELEVENLABS_ENABLED,
+            com.jarvis.assistant.BuildConfig.DEFAULT_ELEVENLABS_API_KEY.isNotBlank()
+        )
+        set(value) = prefs.edit().putBoolean(KEY_ELEVENLABS_ENABLED, value).apply()
+
+    var elevenLabsApiKey: String
+        get() = prefs.getString(KEY_ELEVENLABS_API_KEY, "")
+            ?.ifBlank { com.jarvis.assistant.BuildConfig.DEFAULT_ELEVENLABS_API_KEY }
+            ?: com.jarvis.assistant.BuildConfig.DEFAULT_ELEVENLABS_API_KEY
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_API_KEY, value.trim()).apply()
+
+    var elevenLabsVoiceId: String
+        get() {
+            val defaultId = com.jarvis.assistant.BuildConfig.DEFAULT_ELEVENLABS_VOICE_ID.ifBlank { "NS2XUDKoFptzsjBWNOWe" }
+            return prefs.getString(KEY_ELEVENLABS_VOICE_ID, defaultId)?.ifBlank { defaultId } ?: defaultId
+        }
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_VOICE_ID, value.trim()).apply()
+
+    var elevenLabsVoiceName: String
+        get() = prefs.getString(KEY_ELEVENLABS_VOICE_NAME, "Custom Boss Voice") ?: "Custom Boss Voice"
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_VOICE_NAME, value.trim()).apply()
+
+    var elevenLabsModelId: String
+        get() = prefs.getString(KEY_ELEVENLABS_MODEL_ID, "eleven_multilingual_v2")
+            ?.ifBlank { "eleven_multilingual_v2" } ?: "eleven_multilingual_v2"
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_MODEL_ID, value.trim()).apply()
+
+    var elevenLabsLiveEnabled: Boolean
+        get() = prefs.getBoolean(KEY_ELEVENLABS_LIVE_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ELEVENLABS_LIVE_ENABLED, value).apply()
+
+    fun isElevenLabsReady(): Boolean =
+        elevenLabsEnabled && elevenLabsApiKey.isNotBlank() && elevenLabsVoiceId.isNotBlank()
+
+    var rgbEdgeLightEnabled: Boolean
+        get() = prefs.getBoolean(KEY_RGB_EDGE_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_RGB_EDGE_ENABLED, value).apply()
+
+    var rgbEdgeOverlayEnabled: Boolean
+        get() = prefs.getBoolean(KEY_RGB_EDGE_OVERLAY, false)
+        set(value) = prefs.edit().putBoolean(KEY_RGB_EDGE_OVERLAY, value).apply()
+
+    var rgbEdgeMode: String
+        get() = prefs.getString(KEY_RGB_EDGE_MODE, "always") ?: "always"
+        set(value) = prefs.edit().putString(KEY_RGB_EDGE_MODE, value).apply()
+
+    var rgbEdgePreset: String
+        get() = prefs.getString(KEY_RGB_EDGE_PRESET, "rainbow") ?: "rainbow"
+        set(value) = prefs.edit().putString(KEY_RGB_EDGE_PRESET, value).apply()
+
+    var rgbEdgeThicknessDp: Float
+        get() = prefs.getFloat(KEY_RGB_EDGE_THICKNESS, 4.5f).coerceIn(2f, 12f)
+        set(value) = prefs.edit().putFloat(KEY_RGB_EDGE_THICKNESS, value.coerceIn(2f, 12f)).apply()
+
+    var rgbEdgeIntensity: Float
+        get() = prefs.getFloat(KEY_RGB_EDGE_INTENSITY, 0.90f).coerceIn(0.25f, 1.0f)
+        set(value) = prefs.edit().putFloat(KEY_RGB_EDGE_INTENSITY, value.coerceIn(0.25f, 1.0f)).apply()
+
+    var rgbEdgeSpeed: Float
+        get() = prefs.getFloat(KEY_RGB_EDGE_SPEED, 1.0f).coerceIn(0.3f, 2.5f)
+        set(value) = prefs.edit().putFloat(KEY_RGB_EDGE_SPEED, value.coerceIn(0.3f, 2.5f)).apply()
 }

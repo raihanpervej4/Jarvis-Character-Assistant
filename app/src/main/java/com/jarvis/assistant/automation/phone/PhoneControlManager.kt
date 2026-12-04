@@ -393,18 +393,20 @@ class PhoneControlManager(
                 Manifest.permission.CALL_PHONE
             ) == PackageManager.PERMISSION_GRANTED
 
+            val telUri = Uri.fromParts("tel", phoneNumber.trim(), null)
             val intent = if (hasCallPermission) {
-                Intent(Intent.ACTION_CALL, Uri.parse("tel:$phoneNumber")).apply {
+                Intent(Intent.ACTION_CALL, telUri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             } else {
-                Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber")).apply {
+                com.jarvis.assistant.automation.accessibility.JarvisAccessibilityService.instance?.armDialerAutoCallTap()
+                Intent(Intent.ACTION_DIAL, telUri).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
 
             ActivityLauncherHelper.startActivitySafely(context, intent)
-            "Calling $displayName."
+            if (hasCallPermission) "Calling $displayName." else "Opening dialer for $displayName (grant Phone Call permission in Settings for direct calling)."
         } catch (e: Exception) {
             Log.e(TAG, "Failed to place call: ${e.message}", e)
             "Could not initiate phone call."

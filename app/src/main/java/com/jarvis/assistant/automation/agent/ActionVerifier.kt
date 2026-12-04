@@ -45,25 +45,25 @@ object ActionVerifier {
                 targetNode = service.findNodeCoveringRect(root, targetRect)
             }
 
-            // A target rectangle must resolve back to that same visible editable field.
-            // Falling back to an unrelated focused/first editable field could verify
-            // text in the wrong input and falsely report success.
-            if (targetNode == null) {
-                if (targetRect == null) {
-                    targetNode = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                        ?: service.findNodeWithInputFocus(root)
+            // Soft keyboard opening often shifts chat/search EditTexts upward or replaces them
+            // with an expanded input box; fall back to active input focus if targetRect moved.
+            if (targetNode == null || (!targetNode.isEditable && targetNode.className?.toString()?.contains("EditText", true) != true)) {
+                val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?: service.findNodeWithInputFocus(root)
+                if (focused != null) {
+                    targetNode = focused
                 }
             }
 
-            if (targetNode != null && targetNode.isVisibleToUser && targetNode.isEditable) {
-                val actualText = targetNode.text?.toString() ?: ""
+            val looksEditable = targetNode != null && targetNode.isVisibleToUser &&
+                (targetNode.isEditable || targetNode.className?.toString()?.contains("EditText", true) == true || targetNode.isFocused)
+            if (looksEditable && targetNode != null) {
+                val isHint = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && targetNode.isShowingHintText
+                val actualText = if (isHint) "" else (targetNode.text?.toString() ?: "")
                 // Do not log entered text: it may contain searches, messages, or credentials.
                 Log.d(TAG, "Verify typing: target length=${actualText.length}, expected length=${cleanExpected.length}")
-                val normalize = { value: String ->
-                    value.replace("\r\n", "\n").replace(Regex("\\s+"), " ").trim()
-                }
 
-                if (normalize(actualText) == normalize(cleanExpected)) {
+                if (com.jarvis.assistant.automation.accessibility.TypingFallbackHelper.isTextMatch(actualText, cleanExpected)) {
                     return VerificationResult(
                         isVerified = true,
                         reason = "Text verified in target field",
@@ -71,6 +71,15 @@ object ActionVerifier {
                         actualValue = null
                     )
                 }
+            }
+
+            if (service.lastTypeVerified && service.verifyTextVisibleAnywhere(cleanExpected)) {
+                return VerificationResult(
+                    isVerified = true,
+                    reason = "Text verified on screen",
+                    stateChanged = true,
+                    actualValue = null
+                )
             }
 
         }

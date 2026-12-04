@@ -196,8 +196,8 @@ class ProactiveCompanionManager(context: Context) {
             }
         }
 
-        // 4. Friendly Daily Check-ins
-        if (settings.isDailyCheckInEnabled && hour in 9..21) {
+        // 4. Friendly Daily Check-ins (active across waking hours whenever not in Quiet Hours)
+        if (settings.isDailyCheckInEnabled && hour in 6..22) {
             val freqMs = settings.speakingFrequencyMinutes * 60_000L
             val lastCheck = settings.lastCheckInAtMs
             if (lastCheck == 0L || (nowMs - lastCheck) >= freqMs) {

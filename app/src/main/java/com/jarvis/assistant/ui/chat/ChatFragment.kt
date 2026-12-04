@@ -1,9 +1,11 @@
 package com.jarvis.assistant.ui.chat
 
+import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
@@ -28,9 +30,17 @@ class ChatFragment : Fragment() {
         onEditUserMessage = { text ->
             binding.etMessageInput.setText(text)
             binding.etMessageInput.setSelection(text.length)
-            binding.etMessageInput.requestFocus()
+            focusAndShowKeyboard()
         }
     )
+
+    private fun focusAndShowKeyboard() {
+        binding.etMessageInput.requestFocus()
+        binding.etMessageInput.post {
+            val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(binding.etMessageInput, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -54,6 +64,11 @@ class ChatFragment : Fragment() {
         // Send Message
         binding.btnSendMessage.setOnClickListener {
             sendMessage()
+        }
+
+        // Tapping anywhere in the chat card focuses input and brings up keyboard cleanly
+        binding.cardInputContainer.setOnClickListener {
+            focusAndShowKeyboard()
         }
 
         // New Chat / Clear
