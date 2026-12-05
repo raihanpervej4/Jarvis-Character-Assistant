@@ -228,6 +228,10 @@ class JarvisConversationService : Service() {
             JarvisApp.instance.chatRepository.addTurn(text, "")
         }
 
+        fun injectSilentConversationContext(note: String) {
+            activeInstance?.liveWebSocket?.sendSilentContextNote(note)
+        }
+
         fun cancelActiveTaskFromOverlay() {
             val service = activeInstance
             if (service != null) service.cancelAllActiveTools()

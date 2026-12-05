@@ -89,6 +89,42 @@
         android:padding="14dp"
         app:layout_constraintBottom_toBottomOf="parent">
 
+        <!-- Pending Video / Photo Attachment Preview -->
+        <LinearLayout
+            android:id="@+id/layoutAttachmentPreview"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_jarvis_chip"
+            android:paddingStart="12dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:layout_marginBottom="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvAttachmentLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Video attached"
+                android:textColor="?attr/themeTextPrimary"
+                android:textSize="12sp"
+                android:singleLine="true"
+                android:ellipsize="middle" />
+
+            <ImageButton
+                android:id="@+id/btnRemoveAttachment"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:background="@null"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:tint="?attr/themeTextMuted"
+                android:contentDescription="Remove attachment" />
+        </LinearLayout>
+
         <EditText
             android:id="@+id/etMessageInput"
             android:layout_width="match_parent"
@@ -161,6 +197,28 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="Code"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="12sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Chip 3: Upload Video -->
+            <LinearLayout
+                android:id="@+id/chipUploadVideo"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:orientation="horizontal"
+                android:gravity="center"
+                android:background="@drawable/bg_jarvis_chip"
+                android:paddingStart="12dp"
+                android:paddingEnd="14dp"
+                android:layout_marginStart="8dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Video"
                     android:textColor="?attr/themeTextPrimary"
                     android:textSize="12sp"
                     android:fontFamily="sans-serif-medium"

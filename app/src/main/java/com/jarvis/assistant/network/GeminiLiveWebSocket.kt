@@ -1094,6 +1094,14 @@ class GeminiLiveWebSocket(
      * Sends a text prompt to Gemini Live using the client_content turn protocol.
      */
     fun sendClientContent(text: String) {
+        sendClientContentInternal(text, turnComplete = true)
+    }
+
+    fun sendSilentContextNote(text: String) {
+        sendClientContentInternal(text, turnComplete = false)
+    }
+
+    private fun sendClientContentInternal(text: String, turnComplete: Boolean) {
         if (!isConnected.get() || !isSetupComplete.get() || text.isBlank()) return
         try {
             val msg = JSONObject().apply {
@@ -1104,11 +1112,11 @@ class GeminiLiveWebSocket(
                             put("text", text)
                         }))
                     }))
-                    put("turn_complete", true)
+                    put("turn_complete", turnComplete)
                 })
             }
             webSocket?.send(msg.toString())
-            Log.d(TAG, "Sent client_content: $text")
+            Log.d(TAG, "Sent client_content (turnComplete=$turnComplete): ${text.take(80)}")
         } catch (e: Exception) {
             Log.e(TAG, "sendClientContent failed: ${e.message}", e)
         }
