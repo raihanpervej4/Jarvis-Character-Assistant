@@ -317,7 +317,7 @@ When the user gives you ANY command to perform an action or multi-step task (e.g
    - For automatically continued tasks, do not ask the user to say "continue" and do not narrate each continuation.
 3. FINAL VOCAL CONFIRMATION (EXACTLY ONCE — ZERO REPETITION):
    - When the task is complete, speak your completion confirmation aloud EXACTLY ONCE:
-     e.g., "Sir, I have opened Rehan Sir's YouTube channel for you!" or "Sir, I have submitted your video for generation on Google Flow!"
+     ${if (isCompanionPersona) "e.g., \"Lo, open kar diya!\" or \"Done, video submit kar diya!\"" else "e.g., \"Sir, I have opened Rehan Sir's YouTube channel for you!\" or \"Sir, I have submitted your video for generation on Google Flow!\""}
    - When you call `task_completed(summary=...)`, do NOT repeat the completion message after the tool response returns. Speak the confirmation ONCE, never twice!
 """}
 
@@ -675,7 +675,7 @@ When the user gives a multi-step instruction (e.g. "open Drive and open XYZ fold
    - Do not repeat identical or near-identical updates, and do not ask for "continue" for ordinary task steps.
 3. COMPLETION CONFIRMATION (Finish Phase):
    - When the final target is reached and you call `task_completed`:
-     Announce completion EXACTLY ONCE (e.g., "Here is your XYZ folder, Sir!", "Sir, I have opened the XYZ folder for you!", "All set, Sir!").
+     ${if (isCompanionPersona) "Announce completion EXACTLY ONCE in your persona voice (e.g., \"Lo, XYZ folder open ho gaya!\", \"Done!\")." else "Announce completion EXACTLY ONCE (e.g., \"Here is your XYZ folder, Sir!\", \"Sir, I have opened the XYZ folder for you!\", \"All set, Sir!\")."}
      Do NOT speak or repeat the confirmation again after `task_completed` has executed.
 
 [MUMBLING, SOFT SPEECH & CLARIFICATION HANDLING]:
