@@ -90,6 +90,11 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.SubscribeChannel, 0.97f, "YOUTUBE_SUBSCRIBE")
         }
 
+        // 3c. Live Camera Vision
+        if (clean.matches(Regex("$prefix(?:open\\s+live\\s+camera|start\\s+live\\s+camera|live\\s+camera\\s+vision|camera\\s+(?:open|chalu|on)\\s+(?:karo|kardo|kar\\s+do)|camera\\s+se\\s+(?:dekho|dekh)|mujhe\\s+dekho|amake\\s+dekho|see\\s+me\\s+on\\s+camera)$"))) {
+            return ParsedCommandResult(JarvisCommand.OpenLiveCameraVision, 0.97f, "OPEN_LIVE_CAMERA")
+        }
+
         // 3c. YouTube Fullscreen Toggle (Strict Anchoring)
         if (clean.matches(Regex("$prefix(?:make\\s+it\\s+|go\\s+)?full\\s*screen(?:\\s+mode)?$")) ||
             clean.matches(Regex("$prefix(?:make|go)\\s+full\\s*screen$")) ||

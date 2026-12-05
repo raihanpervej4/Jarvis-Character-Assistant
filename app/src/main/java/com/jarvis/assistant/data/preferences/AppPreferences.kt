@@ -87,6 +87,9 @@ class AppPreferences(context: Context) {
         private const val KEY_ELEVENLABS_VOICE_NAME = "key_elevenlabs_voice_name"
         private const val KEY_ELEVENLABS_MODEL_ID = "key_elevenlabs_model_id"
         private const val KEY_ELEVENLABS_LIVE_ENABLED = "key_elevenlabs_live_enabled"
+        private const val KEY_LICENSE_REMAINING_MS = "key_license_remaining_ms"
+        private const val KEY_LICENSE_LIFETIME_UNLOCKED = "key_license_lifetime_unlocked"
+        private const val KEY_LICENSE_USED_KEYS = "key_license_used_keys"
         private const val KEY_RGB_EDGE_ENABLED = "key_rgb_edge_enabled"
         private const val KEY_RGB_EDGE_OVERLAY = "key_rgb_edge_overlay"
         private const val KEY_RGB_EDGE_MODE = "key_rgb_edge_mode"
@@ -520,4 +523,21 @@ class AppPreferences(context: Context) {
     var rgbEdgeSpeed: Float
         get() = prefs.getFloat(KEY_RGB_EDGE_SPEED, 1.0f).coerceIn(0.3f, 2.5f)
         set(value) = prefs.edit().putFloat(KEY_RGB_EDGE_SPEED, value.coerceIn(0.3f, 2.5f)).apply()
+
+    var licenseRemainingMillis: Long
+        get() = prefs.getLong(KEY_LICENSE_REMAINING_MS, 60_000L).coerceAtLeast(0L)
+        set(value) = prefs.edit().putLong(KEY_LICENSE_REMAINING_MS, value.coerceAtLeast(0L)).apply()
+
+    var isLifetimeLicenseUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_LICENSE_LIFETIME_UNLOCKED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LICENSE_LIFETIME_UNLOCKED, value).apply()
+
+    fun getUsedLicenseKeys(): Set<String> =
+        prefs.getStringSet(KEY_LICENSE_USED_KEYS, emptySet())?.toSet() ?: emptySet()
+
+    fun addUsedLicenseKey(key: String) {
+        val updated = getUsedLicenseKeys().toMutableSet()
+        updated.add(key.trim().uppercase(java.util.Locale.ROOT))
+        prefs.edit().putStringSet(KEY_LICENSE_USED_KEYS, updated).apply()
+    }
 }

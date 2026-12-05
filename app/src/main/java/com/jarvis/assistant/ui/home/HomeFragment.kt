@@ -29,10 +29,13 @@ import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.data.model.ConversationState
 import com.jarvis.assistant.data.model.GeminiConstants
 import com.jarvis.assistant.databinding.FragmentHomeBinding
+import com.jarvis.assistant.security.LicenseManager
 import com.jarvis.assistant.ui.avatar.AvatarCharacterView.AvatarState
 import com.jarvis.assistant.ui.memory.MemoryActivity
 import com.jarvis.assistant.ui.permission.PermissionActivity
 import com.jarvis.assistant.ui.settings.ApiConnectionActivity
+import com.jarvis.assistant.ui.settings.LicenseActivity
+import com.jarvis.assistant.ui.vision.LiveCameraVisionActivity
 import com.jarvis.assistant.ui.settings.HandsFreeActivity
 import com.jarvis.assistant.ui.settings.OverlayAvatarActivity
 import com.jarvis.assistant.ui.settings.PersonaActivity
@@ -97,7 +100,21 @@ class HomeFragment : Fragment() {
         }
 
         binding.btnDockShare.setOnClickListener {
-            (activity as? MainActivity)?.toggleScreenShare()
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Live Vision & Share")
+                .setItems(
+                    arrayOf(
+                        "Live Camera Vision (See Me & Objects)",
+                        "Share Phone Screen"
+                    )
+                ) { _, which ->
+                    when (which) {
+                        0 -> startActivity(Intent(requireContext(), LiveCameraVisionActivity::class.java))
+                        1 -> (activity as? MainActivity)?.toggleScreenShare()
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
         }
 
         binding.btnDockMic.setOnClickListener {
@@ -131,6 +148,8 @@ class HomeFragment : Fragment() {
 
     private fun showQuickMenuDialog() {
         val items = arrayOf(
+            "Live Camera Vision (See Me & Objects)",
+            "License & Talk Time (${LicenseManager.formatRemainingLabel(preferences)})",
             "Saved Memories",
             "Conversation Language (${preferences.language.ifBlank { "Auto" }})",
             "Voice Enrollment (Owner ID)",
@@ -144,14 +163,16 @@ class HomeFragment : Fragment() {
             .setTitle("Jarvis Quick Menu")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> startActivity(Intent(requireContext(), MemoryActivity::class.java))
-                    1 -> showLanguageDialog()
-                    2 -> startActivity(Intent(requireContext(), VoiceEnrollmentActivity::class.java))
-                    3 -> startActivity(Intent(requireContext(), PersonaActivity::class.java))
-                    4 -> startActivity(Intent(requireContext(), ApiConnectionActivity::class.java))
-                    5 -> startActivity(Intent(requireContext(), PermissionActivity::class.java))
-                    6 -> startActivity(Intent(requireContext(), HandsFreeActivity::class.java))
-                    7 -> startActivity(Intent(requireContext(), OverlayAvatarActivity::class.java))
+                    0 -> startActivity(Intent(requireContext(), LiveCameraVisionActivity::class.java))
+                    1 -> startActivity(Intent(requireContext(), LicenseActivity::class.java))
+                    2 -> startActivity(Intent(requireContext(), MemoryActivity::class.java))
+                    3 -> showLanguageDialog()
+                    4 -> startActivity(Intent(requireContext(), VoiceEnrollmentActivity::class.java))
+                    5 -> startActivity(Intent(requireContext(), PersonaActivity::class.java))
+                    6 -> startActivity(Intent(requireContext(), ApiConnectionActivity::class.java))
+                    7 -> startActivity(Intent(requireContext(), PermissionActivity::class.java))
+                    8 -> startActivity(Intent(requireContext(), HandsFreeActivity::class.java))
+                    9 -> startActivity(Intent(requireContext(), OverlayAvatarActivity::class.java))
                 }
             }
             .setNegativeButton("Close", null)

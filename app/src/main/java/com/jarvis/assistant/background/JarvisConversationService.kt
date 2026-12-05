@@ -36,7 +36,9 @@ import com.jarvis.assistant.audio.AudioPlayer
 import com.jarvis.assistant.audio.AudioRecorder
 import com.jarvis.assistant.data.model.ConversationState
 import com.jarvis.assistant.network.GeminiLiveWebSocket
+import com.jarvis.assistant.security.LicenseManager
 import com.jarvis.assistant.ui.home.MainActivity
+import com.jarvis.assistant.ui.settings.LicenseActivity
 import com.jarvis.assistant.util.PermissionHelper
 import com.jarvis.assistant.util.PromptGenerator
 import kotlinx.coroutines.CoroutineScope
@@ -211,6 +213,12 @@ class JarvisConversationService : Service() {
             // including while a response or tool action is in progress.
             if (!com.jarvis.assistant.vision.ScreenCaptureManager.getInstance().isSharing.value ||
                 !ws.isSessionReady() || jpegBytes.isEmpty()) return
+            ws.sendMediaChunk(jpegBytes)
+        }
+
+        fun sendCameraVisionFrame(jpegBytes: ByteArray) {
+            val ws = activeInstance?.liveWebSocket ?: return
+            if (!ws.isSessionReady() || jpegBytes.isEmpty()) return
             ws.sendMediaChunk(jpegBytes)
         }
 
@@ -747,6 +755,27 @@ class JarvisConversationService : Service() {
                 actionText = "OPEN SETTINGS"
             )
             serviceScope.launch { _events.emit("Please configure your Gemini API Key in Settings first.") }
+            fullStop()
+            return
+        }
+
+        if (!LicenseManager.hasAvailableTalkTime(preferences)) {
+            _liveError.value = JarvisLiveError(
+                title = "TALK TIME EXPIRED",
+                message = LicenseManager.LIMIT_EXPIRED_SPEECH,
+                errorCode = "LICENSE_REQUIRED",
+                actionText = "ACTIVATE LICENSE"
+            )
+            speakUnifiedOffline(LicenseManager.LIMIT_EXPIRED_SPEECH, "license_expired")
+            serviceScope.launch { _events.emit(LicenseManager.LIMIT_EXPIRED_SPEECH) }
+            try {
+                startActivity(
+                    Intent(this, LicenseActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            } catch (e: Exception) {
+                Log.w("JarvisService", "Failed to open LicenseActivity: ${e.message}")
+            }
             fullStop()
             return
         }
@@ -3471,6 +3500,26 @@ class JarvisConversationService : Service() {
         inactivityJob = serviceScope.launch {
             while (isActive && _isSessionOn.value) {
                 delay(2_000L)
+                if (liveWebSocket?.isSessionReady() == true) {
+                    val stillHasTime = LicenseManager.consumeTalkTime(preferences, 2_000L)
+                    if (!stillHasTime) {
+                        Log.i("JarvisService", "Talk time limit reached -> stopping session & opening LicenseActivity")
+                        speakUnifiedOffline(LicenseManager.LIMIT_EXPIRED_SPEECH, "license_expired")
+                        serviceScope.launch { _events.emit(LicenseManager.LIMIT_EXPIRED_SPEECH) }
+                        withContext(Dispatchers.Main) {
+                            try {
+                                startActivity(
+                                    Intent(this@JarvisConversationService, LicenseActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                )
+                            } catch (e: Exception) {
+                                Log.w("JarvisService", "Failed to open LicenseActivity: ${e.message}")
+                            }
+                            stopActiveConversation()
+                        }
+                        break
+                    }
+                }
                 val now = System.currentTimeMillis()
                 if (now - lastUserSpeechDetectedTime >= INACTIVITY_TIMEOUT_MS) {
                     enterStandby(announce = false)

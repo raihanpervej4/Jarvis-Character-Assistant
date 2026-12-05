@@ -142,6 +142,16 @@ class CommandExecutor(
                 personality = command.personality,
                 speakConfirmation = true
             )
+            is JarvisCommand.OpenLiveCameraVision -> {
+                val app = com.jarvis.assistant.JarvisApp.instance
+                app.startActivity(
+                    android.content.Intent(
+                        app,
+                        com.jarvis.assistant.ui.vision.LiveCameraVisionActivity::class.java
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+                "Opening Live Camera Vision."
+            }
             is JarvisCommand.GoToBackground -> "Going to background."
         }
     }

@@ -51,4 +51,5 @@ sealed class JarvisCommand {
     data class ChangePersonality(
         val personality: String
     ) : JarvisCommand()
+    object OpenLiveCameraVision : JarvisCommand()
 }
