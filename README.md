@@ -1,11 +1,20 @@
-# JARVIS Voice Assistant (Raihan Official 7 Edition)
+# MASTER AI • JARVIS Voice Assistant (Raihan Official 7 Edition)
 
-An Android voice assistant built with Kotlin, Gemini Live, on-device voice components, accessibility automation, screen capture, WhatsApp/Instagram automation, Smart Companion, Smart Notification Reader, Smart Voice Calling, and a native Android UI.
+![MASTER AI Banner](docs/images/master_ai_banner.jpg)
+
+An open-source Android voice assistant built with Kotlin, Gemini Live, on-device Vosk wake-word detection, pure Android Accessibility full app control (Instagram, Telegram, WhatsApp, YouTube, Browser & all apps), ElevenLabs Custom Voice, Voice-Controlled Self Voice Switching, Flowing RGB Screen Edge Lighting, Proactive Smart Companion, Smart Notification Reader, and Smart Voice Calling.
+
+<p align="center">
+  <img src="docs/images/master_ai_character.jpg" alt="MASTER AI Character" width="260" />
+  <img src="docs/images/master_ai_icon.png" alt="MASTER AI App Icon" width="180" />
+</p>
 
 ## Download APK
 
-- **Latest Release APK (Direct Download):** [Download Jarvis-Character-Debug.apk (Part 8 • v1.8.9)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
-- **All GitHub Releases:** [GitHub Releases Page](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases)
+- **MASTER AI Latest APK (v1.8.9):** [Download Jarvis-Character-Debug.apk (MASTER AI)](https://github.com/raihanpervej4/MASTER-AI/releases/latest/download/Jarvis-Character-Debug.apk)
+- **MASTER AI Releases:** [raihanpervej4/MASTER-AI Releases](https://github.com/raihanpervej4/MASTER-AI/releases)
+- **Jarvis-Character-Assistant Latest APK:** [Download Jarvis-Character-Debug.apk (Build #16)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
+- **All Jarvis Releases:** [raihanpervej4/Jarvis-Character-Assistant Releases](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases)
 
 ### All JARVIS APK Builds on GitHub
 
