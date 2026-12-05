@@ -96,8 +96,8 @@ class PersonaActivity : AppCompatActivity() {
 
         if (updateVoiceDefault) {
             when (personaKey) {
-                GeminiConstants.PERSONALITY_GIRLFRIEND,
-                GeminiConstants.PERSONALITY_ANGRY_GF -> selectVoice("Aoede")
+                GeminiConstants.PERSONALITY_GIRLFRIEND -> selectVoice("Aoede")
+                GeminiConstants.PERSONALITY_ANGRY_GF,
                 GeminiConstants.PERSONALITY_BOYFRIEND -> selectVoice("Fenrir")
                 GeminiConstants.PERSONALITY_TECHGPT_X -> selectVoice("Puck")
                 else -> selectVoice("Charon")
@@ -110,7 +110,7 @@ class PersonaActivity : AppCompatActivity() {
         if (!::binding.isInitialized) return
         val persona = when (currentSelectedPersona) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari"
-            GeminiConstants.PERSONALITY_ANGRY_GF -> "Pari (Angry Mode)"
+            GeminiConstants.PERSONALITY_ANGRY_GF -> "Kabir (Angry Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7"
             else -> "Jarvis Pro"
@@ -155,7 +155,7 @@ class PersonaActivity : AppCompatActivity() {
 
         val personaDisplayName = when (currentSelectedPersona) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari (Girlfriend Mode)"
-            GeminiConstants.PERSONALITY_ANGRY_GF -> "Pari (Angry Mode)"
+            GeminiConstants.PERSONALITY_ANGRY_GF -> "Kabir (Angry Male Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir (Boyfriend Mode)"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7 Neural Core"
             else -> "Jarvis Pro"

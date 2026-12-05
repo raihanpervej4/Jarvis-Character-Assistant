@@ -305,8 +305,23 @@ object IndianFemaleVoiceSpeaker {
         }
     }
 
+    private fun activePersonality(): String {
+        return try {
+            JarvisApp.instance.preferences.personality
+        } catch (_: Exception) {
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ASSISTANT
+        }
+    }
+
+    private fun isMalePersona(): Boolean {
+        val p = activePersonality()
+        return p == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ||
+            p == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND
+    }
+
     private fun configureVoiceForLanguage(engine: TextToSpeech, languageCode: String) {
-        val bestVoice = selectIndianFemaleVoice(engine, languageCode)
+        val preferMale = isMalePersona()
+        val bestVoice = selectBestNaturalVoice(engine, languageCode, preferMale = preferMale)
         if (bestVoice != null) {
             engine.voice = bestVoice
         } else {
@@ -327,12 +342,18 @@ object IndianFemaleVoiceSpeaker {
                 }
             }
         }
-        // Natural, warm pitch and conversational cadence (avoids tinny/robotic extreme pitch)
-        engine.setPitch(1.03f)
-        engine.setSpeechRate(0.98f)
+        // Natural emotional resonance matched to active persona gender & mood
+        if (preferMale) {
+            val isAngry = activePersonality() == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF
+            engine.setPitch(if (isAngry) 0.92f else 0.96f)
+            engine.setSpeechRate(if (isAngry) 1.04f else 0.99f)
+        } else {
+            engine.setPitch(1.03f)
+            engine.setSpeechRate(0.98f)
+        }
     }
 
-    private fun selectIndianFemaleVoice(engine: TextToSpeech, preferredLang: String): Voice? {
+    private fun selectBestNaturalVoice(engine: TextToSpeech, preferredLang: String, preferMale: Boolean): Voice? {
         return try {
             val voices = engine.voices?.toList().orEmpty()
             val scored = voices.mapNotNull { v ->
@@ -350,18 +371,24 @@ object IndianFemaleVoiceSpeaker {
                     v.quality >= Voice.QUALITY_HIGH -> 20
                     else -> 0
                 }
-                // Slight preference for offline/instant voices unless higher neural quality exists
                 if (!v.isNetworkConnectionRequired) score += 10
                 if (lang == preferredLang) score += 60
                 if (country == "IN") score += 25
-                if (name.contains("female") || name.contains("hia") || name.contains("hie") ||
+
+                val looksFemale = name.contains("female") || name.contains("hia") || name.contains("hie") ||
                     name.contains("end") || name.contains("ena") || name.contains("bni") ||
                     name.contains("bna") || name.contains("f0") || name.contains("-sfg")
-                ) {
-                    score += 50
-                }
-                if (name.contains("male") && !name.contains("female")) {
-                    score -= 60
+                val looksMale = (name.contains("male") && !name.contains("female")) ||
+                    name.contains("hib") || name.contains("hid") || name.contains("enb") ||
+                    name.contains("enc") || name.contains("bnb") || name.contains("-iom") ||
+                    name.contains("-iod") || name.contains("m0")
+
+                if (preferMale) {
+                    if (looksMale) score += 55
+                    if (looksFemale) score -= 55
+                } else {
+                    if (looksFemale) score += 50
+                    if (looksMale) score -= 60
                 }
                 v to score
             }

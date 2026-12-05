@@ -231,9 +231,16 @@ object VoiceSwitcherManager {
         }
         SpeechCoordinator.stopAll()
         prefs.personality = personality
+        if (personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ||
+            personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND
+        ) {
+            prefs.voice = "Fenrir"
+        } else if (personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND) {
+            prefs.voice = "Aoede"
+        }
         val msg = when (personality) {
             com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ->
-                "Hmph! Thik hai, ab Angry Mode on hai. Zyada pareshan mat karna mujhe, samjhe?"
+                "Waah, ab Angry Mode yaad aaya?! Thik hai, main Kabir abhi gussa hoon... zyada mazak mat banana mera, samjhe?!"
             com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND ->
                 "Aww shona! Girlfriend Mode activate ho gaya hai. Ab bolo meri jaan, kya baat karni hai?"
             com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND ->

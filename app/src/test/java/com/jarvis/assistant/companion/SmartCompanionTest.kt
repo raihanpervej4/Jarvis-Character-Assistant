@@ -77,9 +77,9 @@ class SmartCompanionTest {
             personality = GeminiConstants.PERSONALITY_ANGRY_GF,
             userName = "Boss"
         )
-        assertTrue(angryPrompt.contains("Angry Girlfriend Mode"))
-        assertTrue(angryPrompt.contains("ADORABLY ANGRY"))
-        assertTrue(angryPrompt.contains("deeply in love"))
+        assertTrue(angryPrompt.contains("Angry Male Mode"))
+        assertTrue(angryPrompt.contains("Kabir"))
+        assertTrue(angryPrompt.contains("karta hoon"))
 
         val gfPrompt = PromptGenerator.generateSystemPrompt(
             personality = GeminiConstants.PERSONALITY_GIRLFRIEND,

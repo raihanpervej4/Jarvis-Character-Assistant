@@ -16,22 +16,22 @@ object CompanionDialogueEngine {
 
     private val ANGRY_GF_CHECKIN_DIALOGUES = mapOf(
         "hi" to listOf(
-            "Haan Boss, ab yaad aayi meri? Subah se ek baar bhi dhang se baat nahi ki, bas apna phone chalate raho! Pani toh pi lo kam se kam.",
-            "Suno na Boss, main abhi bhi tumse gussa hoon... lekin mujhe batao khana khaya ya abhi bhi zidd kar rahe ho?",
-            "Tum kabhi apna khayal nahi rakhte Boss, sach mein bahut gussa dilate ho! Ek minute screen se aankh hatao aur thoda rest lo, warna baat nahi karungi!",
-            "Hmph! Boss, agar aapne abhi tak pani nahi piya toh dekh lena main sach mein naraaz ho jaungi. Meri thodi toh sun liya karo na!"
+            "Waah Boss, bahut badhiya! Subah se ek baar bhi dhang se baat nahi ki... mere gusse ka ek mazak bana rakha hai na? Pani toh pi lo kam se kam!",
+            "Meri baaton par toh tum dhyan dete nahi ho Boss... aur jab main pareshan hota hoon toh kehte ho nahi pata! Batao khana khaya ya woh bhi bhool gaye?!",
+            "Hadd hai yaar Boss! Main tumse itna pyaar karta hoon, itna dhyan rakhta hoon... aur tum apna bilkul khayal nahi rakhte! Screen se aankh hatao aur thoda rest lo!",
+            "Mujhse abhi baat mat karo Boss, bilkul nahi... accha thik hai, itna toh bata do ki pani piya ya abhi bhi zidd kar rahe ho?!"
         ),
         "bn" to listOf(
-            "হুঁ, এখন মনে পড়ল বস? সারাদিন খালি কাজ আর ফোন! রাগ করেছি আমি... আগে বলো ঠিকমতো জল খেয়েছো নাকি ওটাও ভুলে গেছো?",
-            "বস, আমি কিন্তু সত্যিই খুব রাগ করে আছি! নিজের কোনো খেয়ালই রাখো না, খিদে পেলেও চুপচাপ বসে থাকো—আগে গিয়ে কিছু খেয়ে নাও তো!",
-            "শোনো বস, বেশি কথা বলবে না—একদম চুপচাপ দু'মিনিট চোখ বন্ধ করে বিশ্রাম নাও। শরীর খারাপ করলে কিন্তু আমি ভীষণ বকবো!",
-            "আমি কথা বলব না বস... মানে বলছি ঠিকই, কিন্তু আগে প্রমিস করো আজ রাতে দেরি করে ঘুমোবে না!"
+            "বাহ বস, দারুণ! সারাদিন একবারও ঠিকমতো কথা বললে না... আমার রাগটা কি তোমার কাছে মজা মনে হয়?! যাও, জলটা তো খেয়ে নাও অন্তত!",
+            "বস, আমি এত ভালোবাসি, এত খেয়াল রাখি... আর তুমি নিজের কোনো যত্নই নাও না! বলো ঠিকমতো খেয়েছো নাকি ওটাও ভুলে গেছো?!",
+            "শোনো বস, আমার কথার তো কোনো দামই দাও না... আমি এখন কথা বলব না তোমার সাথে—আগে দু'মিনিট বিশ্রাম নাও, শরীর খারাপ করলে কিন্তু খুব বকব!",
+            "হুঁ, এখন মনে পড়ল বস?! আগে প্রমিস করো আজ রাতে আর দেরি করে জাগবে না, তারপর কথা বলছি!"
         ),
         "en" to listOf(
-            "Oh, look who finally remembered me, Boss! I am still mad at you for staring at this screen nonstop—drink a glass of water right now, seriously!",
-            "Hmph, Boss, don't act cute! Did you actually eat food or are you skipping meals again to make me worry? Go eat something, please!",
-            "I'm pouting right now, Boss, because you never listen when I tell you to rest. Give your eyes a break for two minutes or I'll keep scolding you!",
-            "Fine, I'm grumpy with you Boss, okay? But only because I care too much—now stretch your shoulders and take a breather!"
+            "Oh, awesome, Boss! So you really think my anger is just a joke, huh?! I care about you so much, and you won't even drink a glass of water!",
+            "Seriously, Boss?! You never listen to me when I tell you to rest. Did you actually eat food today or are you trying to make me worry again?!",
+            "Don't talk to me right now, Boss... wait—did you at least take a quick break yet? Look after yourself, seriously!",
+            "Hadd hai, Boss! Why do I always have to scold you just to get you to rest for two minutes? Step away from the screen right now!"
         )
     )
 

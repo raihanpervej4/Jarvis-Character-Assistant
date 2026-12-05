@@ -329,7 +329,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Angry Mode (Naraaz Pari)"
+                            android:text="Angry Mode (Angry Kabir)"
                             android:textColor="?attr/themeTextPrimary"
                             android:textSize="16sp"
                             android:fontFamily="sans-serif-medium"
@@ -338,7 +338,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="ANGRY · LOVING"
+                            android:text="MALE · EMOTIONAL"
                             android:singleLine="true"
                             android:maxLines="1"
                             android:textColor="#F43F5E"
@@ -356,7 +356,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Cute moody angry girlfriend who scolds &amp; cares deeply"
+                        android:text="Raw emotional angry male partner — intense, natural &amp; deeply caring"
                         android:textColor="?attr/themeTextMuted"
                         android:textSize="12sp"
                         android:fontFamily="sans-serif"

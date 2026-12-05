@@ -70,6 +70,7 @@ object ElevenLabsVoiceEngine {
         private set
 
     private const val FREE_FALLBACK_VOICE_ID = "EXAVITQu4vr4xnSDxMaL" // Sarah (verified Free Plan)
+    private const val FREE_MALE_FALLBACK_VOICE_ID = "ErXwobaYiN019PkySvjV" // Antoni (Warm Male • Free Plan)
 
     val BUILTIN_FREE_PRESETS: List<ElevenLabsVoiceItem> = listOf(
         ElevenLabsVoiceItem("EXAVITQu4vr4xnSDxMaL", "Sarah (Sweet Female • Free Plan)", "premade"),
@@ -163,14 +164,19 @@ object ElevenLabsVoiceEngine {
                     voiceId = voiceId,
                     modelId = modelId
                 )
-                // If selected library/custom voice requires paid plan (HTTP 402), auto-fallback to verified Free preset
-                if (mp3File == null && lastErrorCode == 402 && !voiceId.equals(FREE_FALLBACK_VOICE_ID, ignoreCase = true)) {
-                    Log.w(TAG, "Voice $voiceId returned HTTP 402; retrying seamlessly with Free Plan preset Sarah ($FREE_FALLBACK_VOICE_ID)")
+                // If selected library/custom voice requires paid plan (HTTP 402), auto-fallback to verified Free preset matching persona gender
+                val fallbackPresetId = if (isMalePersonality(prefs.personality)) {
+                    FREE_MALE_FALLBACK_VOICE_ID
+                } else {
+                    FREE_FALLBACK_VOICE_ID
+                }
+                if (mp3File == null && lastErrorCode == 402 && !voiceId.equals(fallbackPresetId, ignoreCase = true)) {
+                    Log.w(TAG, "Voice $voiceId returned HTTP 402; retrying seamlessly with Free Plan preset ($fallbackPresetId)")
                     mp3File = synthesizeWithTransientRetry(
                         context = ctx,
                         text = text,
                         apiKey = apiKey,
-                        voiceId = FREE_FALLBACK_VOICE_ID,
+                        voiceId = fallbackPresetId,
                         modelId = modelId
                     )
                 }
@@ -203,6 +209,11 @@ object ElevenLabsVoiceEngine {
         return null
     }
 
+    private fun isMalePersonality(personality: String): Boolean {
+        return personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ||
+            personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND
+    }
+
     fun synthesizeToCacheFile(
         context: Context,
         text: String,
@@ -210,13 +221,20 @@ object ElevenLabsVoiceEngine {
         voiceId: String,
         modelId: String = "eleven_multilingual_v2"
     ): File? = synchronized(synthesisLock) {
+        val activePersonality = try { JarvisApp.instance.preferences.personality } catch (_: Exception) { "" }
+        val (stability, similarity, style) = when (activePersonality) {
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF -> Triple(0.24, 0.80, 0.78)
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND,
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND -> Triple(0.30, 0.82, 0.62)
+            else -> Triple(0.42, 0.78, 0.32)
+        }
         val payload = JSONObject().apply {
             put("text", text.trim())
             put("model_id", modelId)
             put("voice_settings", JSONObject().apply {
-                put("stability", 0.45)
-                put("similarity_boost", 0.78)
-                put("style", 0.25)
+                put("stability", stability)
+                put("similarity_boost", similarity)
+                put("style", style)
                 put("use_speaker_boost", true)
             })
         }
