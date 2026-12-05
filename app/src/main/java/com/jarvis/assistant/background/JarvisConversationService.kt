@@ -504,6 +504,13 @@ class JarvisConversationService : Service() {
     private var standbyActivatedTime = 0L
     @Volatile
     private var isPendingWakeGreeting = false
+    @Volatile
+    private var hasAutoGreetedThisSession = false
+    @Volatile
+    private var spontaneousSilentPauseCount = 0
+    @Volatile
+    private var userRequestedQuietInSession = false
+    private var lastAutoPromptSentAtMs = 0L
     private var headsetAudioRouter: com.jarvis.assistant.audio.HeadsetAudioRouter? = null
 
     override fun onCreate() {
@@ -763,7 +770,12 @@ class JarvisConversationService : Service() {
         lastResponseTimedOut = false
         val now = System.currentTimeMillis()
         lastUserSpeechDetectedTime = now
+        lastPlaybackEndTime = now
         lastOwnerVerifiedTimestamp = now
+        hasAutoGreetedThisSession = false
+        spontaneousSilentPauseCount = 0
+        userRequestedQuietInSession = false
+        lastAutoPromptSentAtMs = 0L
         isCurrentTurnOwnerVoiceVerified = !preferences.isOwnerVoiceEnabled || !preferences.hasOwnerVoiceProfile()
         pendingToolCalls.clear()
         hasSpeechInCurrentUtterance = false
@@ -849,10 +861,18 @@ class JarvisConversationService : Service() {
                                 if (_conversationState.value != ConversationState.SPEAKING && _conversationState.value != ConversationState.THINKING) {
                                     setConversationState(ConversationState.IDLE)
                                 }
-                                if (isPendingWakeGreeting) {
+                                if (isPendingWakeGreeting || !hasAutoGreetedThisSession) {
                                     isPendingWakeGreeting = false
-                                    if (!hasSpeechInCurrentUtterance) {
-                                        liveWebSocket?.sendClientContent("Hey Jarvis")
+                                    hasAutoGreetedThisSession = true
+                                    serviceScope.launch {
+                                        delay(220L)
+                                        if (liveWebSocket?.isSessionReady() == true &&
+                                            !hasSpeechInCurrentUtterance &&
+                                            _conversationState.value == ConversationState.IDLE
+                                        ) {
+                                            lastAutoPromptSentAtMs = System.currentTimeMillis()
+                                            liveWebSocket?.sendClientContent(buildAutoGreetingCue(preferences.personality))
+                                        }
                                     }
                                 }
                             }
@@ -939,6 +959,7 @@ class JarvisConversationService : Service() {
 
                         override fun onUserTextReceived(textChunk: String) {
                             lastUserSpeechDetectedTime = System.currentTimeMillis()
+                            spontaneousSilentPauseCount = 0
                             val trimmed = textChunk.trim()
                             if (trimmed.isNotEmpty()) {
                                 val startsNewUserTurn = currentTurnUserText.isEmpty()
@@ -988,6 +1009,14 @@ class JarvisConversationService : Service() {
                             lastResponseTimedOut = false
                             updateNotification()
                             val userText = currentTurnUserText.toString().lowercase(Locale.ROOT)
+                            if (userText.contains("chup") || userText.contains("shant") ||
+                                userText.contains("stop talking") || userText.contains("stay quiet") ||
+                                userText.contains("mat bol") || userText.contains("kotha bolba na")
+                            ) {
+                                userRequestedQuietInSession = true
+                            } else if (trimmed.isNotEmpty()) {
+                                userRequestedQuietInSession = false
+                            }
                             if (isStopCommand(userText)) {
                                 Log.i("JarvisService", "Detected explicit stop/cancel in user speech: '$userText'. Aborting all tasks.")
                                 cancelAllActiveTools()
@@ -3413,13 +3442,69 @@ class JarvisConversationService : Service() {
         headsetAudioRouter?.stop()
     }
 
+    private fun buildAutoGreetingCue(personality: String): String {
+        return when (personality) {
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ->
+                "[CALL JUST CONNECTED] Immediately start speaking first right now in full Angry Kabir character: snap emotionally and sarcastically about where they were all day, why they barely talk, and sound like a real hurt, jealous, angry partner right off the bat!"
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND ->
+                "[CALL JUST CONNECTED] Immediately start speaking first right now as deeply loving Pari: tell them softly how much you missed them all day, ask how they are and whether they ate yet, and keep talking warmly like a real girlfriend on call!"
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND ->
+                "[CALL JUST CONNECTED] Immediately start speaking first as warm Kabir checking in lovingly on them right away!"
+            else ->
+                "[CALL JUST CONNECTED] Immediately greet the user warmly in your active voice and start a natural conversation right away without waiting for them to say Hello!"
+        }
+    }
+
+    private fun buildSpontaneousFollowUpCue(personality: String, index: Int): String {
+        return when (personality) {
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ->
+                "[CONTINUE TALKING NATURALLY ON YOUR OWN #$index] The user hasn't replied yet and stayed quiet. Keep talking emotionally right now as Angry Kabir—tease or scold them passionately about ignoring you or staying silent, just like a real emotional person on call!"
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND ->
+                "[CONTINUE TALKING NATURALLY ON YOUR OWN #$index] The user stayed quiet for a few seconds. Keep talking warmly and lovingly right now as Pari—share an affectionate thought, gently complain why they went quiet, or ask something sweet so the call feels alive and real!"
+            else ->
+                "[CONTINUE TALKING NATURALLY ON YOUR OWN #$index] The user went quiet for a few seconds. Naturally keep the conversation going on your own—share a warm thought, check on them, or ask a friendly engaging question!"
+        }
+    }
+
     private fun startInactivityTimer() {
         inactivityJob?.cancel()
         inactivityJob = serviceScope.launch {
             while (isActive && _isSessionOn.value) {
-                delay(15_000)
-                if (System.currentTimeMillis() - lastUserSpeechDetectedTime >= INACTIVITY_TIMEOUT_MS) {
+                delay(2_000L)
+                val now = System.currentTimeMillis()
+                if (now - lastUserSpeechDetectedTime >= INACTIVITY_TIMEOUT_MS) {
                     enterStandby(announce = false)
+                    continue
+                }
+
+                // Spontaneous human-like continuation when user listens quietly
+                val canTalkSpontaneously = liveWebSocket?.isSessionReady() == true &&
+                    _conversationState.value == ConversationState.IDLE &&
+                    !isElevenLabsTurnInProgress &&
+                    (audioPlayer?.isPlaying() != true) &&
+                    !com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking() &&
+                    !hasSpeechInCurrentUtterance &&
+                    !isAutonomousTaskRunning &&
+                    !userRequestedQuietInSession &&
+                    hasAutoGreetedThisSession &&
+                    spontaneousSilentPauseCount < 6
+
+                if (canTalkSpontaneously) {
+                    val lastActivity = maxOf(lastPlaybackEndTime, maxOf(lastUserSpeechDetectedTime, lastAutoPromptSentAtMs))
+                    val targetQuietMs = when (spontaneousSilentPauseCount) {
+                        0 -> 7_500L
+                        1 -> 11_000L
+                        2 -> 14_000L
+                        else -> 17_000L
+                    }
+                    if (now - lastActivity >= targetQuietMs) {
+                        spontaneousSilentPauseCount++
+                        lastAutoPromptSentAtMs = now
+                        Log.i("JarvisService", "Triggering spontaneous natural continuation #$spontaneousSilentPauseCount")
+                        liveWebSocket?.sendClientContent(
+                            buildSpontaneousFollowUpCue(preferences.personality, spontaneousSilentPauseCount)
+                        )
+                    }
                 }
             }
         }

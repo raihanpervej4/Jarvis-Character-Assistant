@@ -80,6 +80,7 @@ class SmartCompanionTest {
         assertTrue(angryPrompt.contains("Angry Male Mode"))
         assertTrue(angryPrompt.contains("Kabir"))
         assertTrue(angryPrompt.contains("karta hoon"))
+        assertFalse(angryPrompt.contains("Sir, I have opened"))
 
         val gfPrompt = PromptGenerator.generateSystemPrompt(
             personality = GeminiConstants.PERSONALITY_GIRLFRIEND,
@@ -90,5 +91,6 @@ class SmartCompanionTest {
         assertTrue(gfPrompt.contains("PERMANENT TOTAL MEMORY MANDATE"))
         assertTrue(gfPrompt.contains("save_permanent_memory"))
         assertTrue(gfPrompt.contains("SINGING YOURSELF IN YOUR OWN VOICE"))
+        assertFalse(gfPrompt.contains("Sir, I have opened"))
     }
 }

@@ -152,6 +152,9 @@ class PersonaActivity : AppCompatActivity() {
         val voice = getSelectedVoice()
         preferences.voice = voice
         preferences.personality = currentSelectedPersona
+        // Selecting a Persona + Voice activates the built-in expressive Gemini voice directly
+        // without requiring any manual ElevenLabs configuration.
+        preferences.elevenLabsLiveEnabled = false
 
         val personaDisplayName = when (currentSelectedPersona) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari (Girlfriend Mode)"
@@ -167,7 +170,7 @@ class PersonaActivity : AppCompatActivity() {
 
         Toast.makeText(
             this,
-            "Activated: $personaDisplayName with $voice Voice",
+            "Activated: $personaDisplayName ($voice Built-in Expressive Voice)",
             Toast.LENGTH_LONG
         ).show()
 

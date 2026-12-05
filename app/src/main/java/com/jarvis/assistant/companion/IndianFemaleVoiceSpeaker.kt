@@ -136,7 +136,7 @@ object IndianFemaleVoiceSpeaker {
         }
 
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true)
+        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true) && (prefs?.elevenLabsLiveEnabled == true)
         val hasGeminiKey = prefs?.apiKey?.isNotBlank() == true
         val personality = prefs?.personality ?: com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ASSISTANT
 
