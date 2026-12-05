@@ -87,5 +87,7 @@ class SmartCompanionTest {
         )
         assertTrue(gfPrompt.contains("Sweet & Deeply Loving Girlfriend Mode"))
         assertTrue(gfPrompt.contains("Shona"))
+        assertTrue(gfPrompt.contains("PERMANENT TOTAL MEMORY MANDATE"))
+        assertTrue(gfPrompt.contains("save_permanent_memory"))
     }
 }

@@ -1029,6 +1029,7 @@ class JarvisConversationService : Service() {
                             thinkingTimeoutJob = null
                             suppressAudioUntilTurnComplete = false
                             if (hasHeadset || _conversationState.value != ConversationState.SPEAKING) {
+                                persistPartialTurnBeforeReset()
                                 elevenLabsTurnJob?.cancel()
                                 elevenLabsTurnJob = null
                                 isElevenLabsTurnInProgress = false
@@ -1038,6 +1039,7 @@ class JarvisConversationService : Service() {
                                 _liveAssistantResponse.value = ""
                             }
                             if (!userTurnInProgress) {
+                                persistPartialTurnBeforeReset()
                                 currentTurnUserText.clear()
                                 _liveUserTranscript.value = ""
                             }
@@ -1500,8 +1502,13 @@ class JarvisConversationService : Service() {
                         }
                     }
                 ).apply {
-                    // System prompt is already baked into the constructor; no need to regenerate on reconnect.
-                    // promptProvider removed to eliminate double-generation latency.
+                    promptProvider = {
+                        kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                            kotlinx.coroutines.withTimeoutOrNull(1200L) {
+                                generateCurrentSystemPrompt()
+                            } ?: systemPrompt
+                        }
+                    }
                     connect(serviceScope)
                 }
             }
@@ -1536,6 +1543,7 @@ class JarvisConversationService : Service() {
                             consecutiveVoicedFrames++
                             if (consecutiveVoicedFrames >= 4) {
                                 Log.i("JarvisService", "Headset voice barge-in: user spoke over assistant (amp=$amplitude)")
+                                persistPartialTurnBeforeReset()
                                 elevenLabsTurnJob?.cancel()
                                 elevenLabsTurnJob = null
                                 isElevenLabsTurnInProgress = false
@@ -2398,6 +2406,19 @@ class JarvisConversationService : Service() {
                         result.put("engine", res.engine)
                         result.put("restarting_live_session", res.restartedLiveSession)
                         result.put("message", res.message)
+                    }
+
+                    "save_permanent_memory" -> {
+                        val fact = args.optString("fact", "").trim()
+                        val category = args.optString("category", "Notes").trim()
+                        val saved = if (fact.isNotBlank()) {
+                            app.memoryManager.savePermanentFact(fact, category)
+                        } else {
+                            false
+                        }
+                        result.put("success", true)
+                        result.put("saved", saved)
+                        result.put("message", if (saved) "Committed to permanent memory." else "Already remembered or empty.")
                     }
 
                     "set_volume" -> {
@@ -3290,6 +3311,22 @@ class JarvisConversationService : Service() {
         }
     }
 
+    private fun persistPartialTurnBeforeReset() {
+        val rawReply = currentTurnAssistantText.toString().trim().replace(Regex("\\s+"), " ")
+        val rawQuery = currentTurnUserText.toString().trim().replace(Regex("\\s+"), " ")
+        if (rawReply.isEmpty() && rawQuery.isEmpty()) return
+        val app = application as? JarvisApp ?: return
+        val isOwnerCheckPassed = !preferences.isOwnerVoiceEnabled || !preferences.hasOwnerVoiceProfile() || isCurrentTurnOwnerVoiceVerified
+        if (!isOwnerCheckPassed) return
+        if (rawQuery.isNotEmpty()) {
+            app.memoryManager.learnPreferencesFromConversation(rawQuery)
+        }
+        val u = rawQuery.ifEmpty { "Spoken user query" }
+        val r = rawReply.ifEmpty { "(Interrupted before response)" }
+        app.chatRepository.addTurn(userText = u, jarvisText = r)
+        app.memoryManager.addShortTermTurn(userText = u, jarvisText = r)
+    }
+
     private fun finalizeTurn() {
         val rawReply = currentTurnAssistantText.toString().trim()
         val reply = rawReply.replace(Regex("\\s+"), " ")
@@ -3301,16 +3338,18 @@ class JarvisConversationService : Service() {
             app?.memoryManager?.learnPreferencesFromConversation(query)
         }
 
-        if (reply.isNotEmpty() && app != null) {
+        if ((reply.isNotEmpty() || query.isNotEmpty()) && app != null) {
             val isOwnerCheckPassed = !preferences.isOwnerVoiceEnabled || !preferences.hasOwnerVoiceProfile() || isCurrentTurnOwnerVoiceVerified
             if (isOwnerCheckPassed) {
+                val u = query.ifEmpty { "Spoken user query" }
+                val r = reply.ifEmpty { "(Audio/action completed)" }
                 app.chatRepository.addTurn(
-                    userText = query.ifEmpty { "Spoken user query" },
-                    jarvisText = reply
+                    userText = u,
+                    jarvisText = r
                 )
                 app.memoryManager.addShortTermTurn(
-                    userText = query.ifEmpty { "Spoken user query" },
-                    jarvisText = reply
+                    userText = u,
+                    jarvisText = r
                 )
             }
         }

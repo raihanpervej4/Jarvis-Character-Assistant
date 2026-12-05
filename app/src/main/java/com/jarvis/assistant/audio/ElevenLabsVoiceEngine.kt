@@ -224,7 +224,7 @@ object ElevenLabsVoiceEngine {
         val activePersonality = try { JarvisApp.instance.preferences.personality } catch (_: Exception) { "" }
         val (stability, similarity, style) = when (activePersonality) {
             com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF -> Triple(0.24, 0.80, 0.78)
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND,
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND -> Triple(0.25, 0.82, 0.72)
             com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND -> Triple(0.30, 0.82, 0.62)
             else -> Triple(0.42, 0.78, 0.32)
         }

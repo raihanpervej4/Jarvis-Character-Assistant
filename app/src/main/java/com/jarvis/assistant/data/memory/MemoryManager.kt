@@ -19,7 +19,7 @@ class MemoryManager(
 ) {
     companion object {
         private const val TAG = "MemoryManager"
-        private const val MAX_SHORT_TERM_TURNS = 30
+        private const val MAX_SHORT_TERM_TURNS = 100
     }
 
     // --- Short-Term Memory (Preloaded with persistent history) ---
@@ -248,9 +248,29 @@ class MemoryManager(
         return "Tadipaar"
     }
 
+    suspend fun savePermanentFact(rawFact: String, category: String = MemoryEntity.CATEGORY_NOTES): Boolean {
+        val clean = rawFact.trim()
+        if (clean.length < 3) return false
+        val norm = clean.lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+        val existing = repository.getAllMemories().any {
+            it.rawText.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ") == norm
+        }
+        if (existing) return false
+
+        val validCategory = if (category in MemoryEntity.ALL_CATEGORIES) category else MemoryEntity.CATEGORY_NOTES
+        repository.saveMemory(
+            rawText = clean,
+            category = validCategory,
+            key = clean.take(40).trim(),
+            value = clean
+        )
+        Log.i(TAG, "Saved permanent fact [$validCategory]: $clean")
+        return true
+    }
+
     /**
      * Expanded Semantic Learning Engine: Extracts personal facts, preferences, routines,
-     * relationships, and knowledge from spoken user conversation in English and Hinglish.
+     * relationships, and conversation notes in English, Hinglish/Hindi, and Bengali.
      * Everything learned is immediately committed to Room Database (MemoryRepository).
      */
     fun learnPreferencesFromConversation(userSpeech: String) {
@@ -260,34 +280,23 @@ class MemoryManager(
         scope.launch(Dispatchers.IO) {
             val lower = clean.lowercase(Locale.ROOT)
 
-            // 1. EXPLICIT "REMEMBER THAT" / "YAAD RAKHNA" STATEMENTS
-            val rememberMatch = Regex("(?i).*(?:remember\\s+that|remember\\s+to|remember|yaad\\s+rakhna\\s+ki|yaad\\s+rakhna)\\s+(.+)$").find(clean)
+            // 1. EXPLICIT "REMEMBER THAT" / "YAAD RAKHNA" / "MONE RAKHO" STATEMENTS
+            val rememberMatch = Regex("(?i).*(?:remember\\s+that|remember\\s+to|remember|yaad\\s+rakhna\\s+ki|yaad\\s+rakhna|mone\\s+rakho|mone\\s+rakhba|মনে\\s+রেখো|মনে\\s+রাখবে)\\s+(.+)$").find(clean)
             if (rememberMatch != null) {
                 val fact = rememberMatch.groupValues[1].trim()
                 if (fact.length > 3) {
-                    repository.saveMemory(
-                        rawText = fact,
-                        category = MemoryEntity.CATEGORY_NOTES,
-                        key = fact.take(30),
-                        value = fact
-                    )
-                    Log.i(TAG, "Learned explicit fact: $fact")
+                    savePermanentFact(fact, MemoryEntity.CATEGORY_NOTES)
                 }
             }
 
-            // 2. USER NAME & IDENTITY
-            val nameMatch = Regex("(?i).*\\b(?:my\\s+name\\s+is|call\\s+me|i\\s+am\\s+called|mera\\s+naam\\s+hai|mera\\s+naam)\\s+([a-zA-Z]+)(?:[.,!]|\\s+\$|\\s+hai)?").find(clean)
+            // 2. USER NAME & IDENTITY (English, Hinglish, Bengali)
+            val nameMatch = Regex("(?i).*\\b(?:my\\s+name\\s+is|call\\s+me|i\\s+am\\s+called|mera\\s+naam\\s+hai|mera\\s+naam|amar\\s+nam|amar\\s+naam)\\s+([a-zA-Z]+)(?:[.,!]|\\s+\$|\\s+hai)?").find(clean)
+                ?: Regex("(?:আমার\\s+নাম|আমাকে\\s+ডাকবে)\\s+([^.,!\\n]{2,25})").find(clean)
             if (nameMatch != null) {
                 val name = nameMatch.groupValues[1].trim().replaceFirstChar { it.uppercase() }
-                if (name.length > 1 && !listOf("jarvis", "sir", "boss", "you", "who", "not").contains(name.lowercase(Locale.ROOT))) {
+                if (name.length > 1 && !listOf("jarvis", "sir", "boss", "you", "who", "not", "ki", "kya").contains(name.lowercase(Locale.ROOT))) {
                     preferences.userName = name
-                    repository.saveMemory(
-                        rawText = "User's preferred name is $name",
-                        category = MemoryEntity.CATEGORY_PERSONAL,
-                        key = "user_name",
-                        value = name
-                    )
-                    Log.i(TAG, "Learned user name: $name")
+                    savePermanentFact("User's preferred name is $name", MemoryEntity.CATEGORY_PERSONAL)
                 }
             }
 
@@ -397,28 +406,36 @@ class MemoryManager(
 
             // 9. GENERAL PREFERENCES (e.g. food, vehicles, colors, hobbies)
             val prefMatch = Regex("(?i).*\\b(?:i\\s+love\\s+|i\\s+like\\s+|my\\s+favou?rite\\s+)([a-zA-Z0-9\\s]+?)\\s+(?:is|are)\\s+([a-zA-Z0-9\\s]+?)[.,!]?$").find(clean)
+                ?: Regex("(?i).*\\b(?:mujhe|amake|amar)\\s+([a-zA-Z0-9\\s]{2,25})\\s+(?:pasand\\s+hai|bahut\\s+pasand\\s+hai|bhalo\\s+lage|valo\\s+lage|pochondo)[.,!]?$").find(clean)
             if (prefMatch != null) {
                 val topic = prefMatch.groupValues[1].trim()
-                val prefValue = prefMatch.groupValues[2].trim()
+                val prefValue = if (prefMatch.groupValues.size > 2) prefMatch.groupValues[2].trim() else ""
                 if (topic.isNotBlank() && prefValue.isNotBlank() && topic.length < 25 && prefValue.length < 40) {
-                    repository.saveMemory(
-                        rawText = "User's favorite $topic is $prefValue",
-                        category = MemoryEntity.CATEGORY_PREFERENCES,
-                        key = "pref_${topic.take(20)}",
-                        value = prefValue
-                    )
-                    Log.i(TAG, "Learned general preference: $topic -> $prefValue")
+                    savePermanentFact("User's favorite $topic is $prefValue", MemoryEntity.CATEGORY_PREFERENCES)
+                } else if (topic.isNotBlank() && topic.length < 35) {
+                    savePermanentFact("User likes $topic", MemoryEntity.CATEGORY_PREFERENCES)
                 }
+            }
+
+            // 10. PERSISTENT CONVERSATIONAL DISCLOSURE ARCHIVE (captures general personal statements automatically)
+            val looksPersonalDisclosure = clean.length >= 20 &&
+                !lower.endsWith("?") &&
+                (lower.contains("i ") || lower.contains("my ") || lower.contains("i'm ") ||
+                    lower.contains("main ") || lower.contains("mera ") || lower.contains("meri ") ||
+                    lower.contains("mujhe ") || lower.contains("ami ") || lower.contains("amar ") ||
+                    clean.contains("আমি ") || clean.contains("আমার "))
+            if (looksPersonalDisclosure && clean.length <= 220) {
+                savePermanentFact("User shared: $clean", MemoryEntity.CATEGORY_NOTES)
             }
         }
     }
 
     /**
-     * Builds the complete prompt context for Gemini Live.
+     * Builds the complete permanent memory prompt context for Gemini Live.
      * Contains:
      * 1. Core Profile
-     * 2. All categorized Room database memories (persistent across restarts)
-     * 3. Recent 15 conversation turns across sessions (persistent dialogue memory)
+     * 2. Up to 120 permanent Room database memories across restarts
+     * 3. Compact digest of earlier conversations + full last 40 turns across restarts
      */
     suspend fun getSystemPromptContext(): String {
         val all = repository.getAllMemories()
@@ -440,22 +457,42 @@ class MemoryManager(
 
         if (all.isNotEmpty()) {
             sb.append("\n[ALL PERMANENT MEMORIES FROM DATABASE]:\n")
-            all.take(40).forEach { mem ->
+            all.take(120).forEach { mem ->
                 sb.append("- [${mem.category}] ${mem.rawText}\n")
             }
         }
 
-        // Persistent Dialogue History across App Restarts
-        val recentTurns = chatRepository.turns.value.takeLast(15)
+        // Persistent Full Dialogue History across App Restarts (digest + full recent 40 turns)
+        val allTurns = chatRepository.turns.value.filter {
+            val u = it.userTranscript.trim()
+            val j = it.jarvisResponse.trim()
+            (u.isNotBlank() && u != "(Audio query)" && u != "Spoken user query") ||
+                (j.isNotBlank() && j != "(Audio response)")
+        }
+        if (allTurns.size > 40) {
+            val olderTurns = allTurns.dropLast(40).takeLast(120)
+            sb.append("\n[EARLIER CONVERSATIONS ARCHIVE - DO NOT FORGET THESE]:\n")
+            var archiveChars = 0
+            for (turn in olderTurns) {
+                val line = "- User: ${turn.userTranscript.take(120)} | Assistant: ${turn.jarvisResponse.take(140)}\n"
+                if (archiveChars + line.length > 4200) break
+                sb.append(line)
+                archiveChars += line.length
+            }
+        }
+
+        val recentTurns = allTurns.takeLast(40)
         if (recentTurns.isNotEmpty()) {
             sb.append("\n[PERSISTENT DIALOGUE HISTORY ACROSS APP RESTARTS]:\n")
-            sb.append("You remember what was discussed in previous conversations with the user:\n")
+            sb.append("You vividly remember everything talked about across every past and current session:\n")
             recentTurns.forEach { turn ->
                 val u = turn.userTranscript.trim()
                 val j = turn.jarvisResponse.trim()
-                if (u.isNotBlank() && j.isNotBlank() && u != "(Audio query)" && j != "(Audio response)") {
+                if (u.isNotBlank() && u != "(Audio query)" && u != "Spoken user query") {
                     sb.append("User: \"$u\"\n")
-                    sb.append("JARVIS: \"$j\"\n")
+                }
+                if (j.isNotBlank() && j != "(Audio response)") {
+                    sb.append("Assistant: \"$j\"\n")
                 }
             }
         }

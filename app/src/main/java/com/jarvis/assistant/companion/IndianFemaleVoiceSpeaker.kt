@@ -16,6 +16,7 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.audio.ElevenLabsVoiceEngine
+import com.jarvis.assistant.audio.GeminiNativeVoiceSpeaker
 import com.jarvis.assistant.audio.SpeechCoordinator
 import com.jarvis.assistant.background.JarvisConversationService
 import java.util.Locale
@@ -68,12 +69,14 @@ object IndianFemaleVoiceSpeaker {
 
     fun isSpeaking(): Boolean = isAndroidTtsSpeaking ||
         runCatching { tts?.isSpeaking == true }.getOrDefault(false) ||
-        ElevenLabsVoiceEngine.isBusy()
+        ElevenLabsVoiceEngine.isBusy() ||
+        GeminiNativeVoiceSpeaker.isBusy()
 
     fun stopSpeaking(stopElevenLabs: Boolean = true) {
         if (stopElevenLabs) {
             ElevenLabsVoiceEngine.stopPlayback()
         }
+        GeminiNativeVoiceSpeaker.stopPlayback()
         stopAndroidTtsOnly()
     }
 
@@ -132,24 +135,35 @@ object IndianFemaleVoiceSpeaker {
             return SpeakResult.SKIPPED_CALL_OR_ACTIVE
         }
 
-        val elevenLabsActive = !skipElevenLabs && try {
-            JarvisApp.instance.preferences.isElevenLabsReady()
-        } catch (_: Exception) {
-            false
-        }
-        if (elevenLabsActive) {
+        val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
+        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true)
+        val hasGeminiKey = prefs?.apiKey?.isNotBlank() == true
+        val personality = prefs?.personality ?: com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ASSISTANT
+
+        if (elevenLabsActive || hasGeminiKey) {
             elevenLabsExecutor.execute {
-                val played = ElevenLabsVoiceEngine.speakBlocking(
-                    context = ctx,
-                    text = text,
-                    allowOverMusic = allowOverMusic,
-                    respectDnd = respectDnd,
-                    bypassCallGuard = bypassBusyGuard
-                )
+                var played = false
+                if (elevenLabsActive) {
+                    played = ElevenLabsVoiceEngine.speakBlocking(
+                        context = ctx,
+                        text = text,
+                        allowOverMusic = allowOverMusic,
+                        respectDnd = respectDnd,
+                        bypassCallGuard = bypassBusyGuard
+                    )
+                }
+                if (!played && hasGeminiKey && !(!bypassBusyGuard && isBusyWithCallOrImportantActivity(ctx, allowOverMusic = allowOverMusic))) {
+                    Log.i(TAG, "Using natural Gemini Live voice speaker for [$utteranceId] (matching ${prefs?.voice})")
+                    played = GeminiNativeVoiceSpeaker.speakBlocking(
+                        context = ctx,
+                        text = text,
+                        personality = personality
+                    )
+                }
                 if (played) {
                     onComplete?.invoke()
                 } else {
-                    Log.w(TAG, "ElevenLabs failed for [$utteranceId] (${ElevenLabsVoiceEngine.lastErrorMessage}); falling back safely on Main Looper")
+                    Log.w(TAG, "Cloud voices unavailable for [$utteranceId]; falling back to on-device natural TTS")
                     enqueueAndroidTts(ctx, utteranceId, text, languageCode, onComplete)
                 }
             }

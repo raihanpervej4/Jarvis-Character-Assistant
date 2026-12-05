@@ -12,6 +12,7 @@ object SpeechCoordinator {
 
     enum class Engine {
         GEMINI_PCM,
+        GEMINI_PROACTIVE,
         ELEVENLABS,
         ANDROID_TTS
     }

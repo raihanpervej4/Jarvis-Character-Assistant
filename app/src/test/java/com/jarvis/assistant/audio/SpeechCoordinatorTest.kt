@@ -33,6 +33,9 @@ class SpeechCoordinatorTest {
         SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.GEMINI_PCM) {
             stopped += SpeechCoordinator.Engine.GEMINI_PCM
         }
+        SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.GEMINI_PROACTIVE) {
+            stopped += SpeechCoordinator.Engine.GEMINI_PROACTIVE
+        }
         SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.ELEVENLABS) {
             stopped += SpeechCoordinator.Engine.ELEVENLABS
         }
@@ -42,7 +45,11 @@ class SpeechCoordinatorTest {
 
         SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.ELEVENLABS)
         assertEquals(
-            setOf(SpeechCoordinator.Engine.GEMINI_PCM, SpeechCoordinator.Engine.ANDROID_TTS),
+            setOf(
+                SpeechCoordinator.Engine.GEMINI_PCM,
+                SpeechCoordinator.Engine.GEMINI_PROACTIVE,
+                SpeechCoordinator.Engine.ANDROID_TTS
+            ),
             stopped.toSet()
         )
         assertFalse(stopped.contains(SpeechCoordinator.Engine.ELEVENLABS))
@@ -50,7 +57,11 @@ class SpeechCoordinatorTest {
         stopped.clear()
         SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.GEMINI_PCM)
         assertEquals(
-            setOf(SpeechCoordinator.Engine.ELEVENLABS, SpeechCoordinator.Engine.ANDROID_TTS),
+            setOf(
+                SpeechCoordinator.Engine.GEMINI_PROACTIVE,
+                SpeechCoordinator.Engine.ELEVENLABS,
+                SpeechCoordinator.Engine.ANDROID_TTS
+            ),
             stopped.toSet()
         )
         assertFalse(stopped.contains(SpeechCoordinator.Engine.GEMINI_PCM))

@@ -210,7 +210,7 @@ class GeminiLiveWebSocket(
     }
 
     private fun sendSetupMessage(ws: WebSocket) {
-        val effectivePrompt = systemPrompt
+        val effectivePrompt = promptProvider?.invoke()?.takeIf { it.isNotBlank() } ?: systemPrompt
         val setup = JSONObject().apply {
             put("setup", JSONObject().apply {
                 put("model", activeModel)
@@ -775,6 +775,26 @@ class GeminiLiveWebSocket(
                                     })
                                 })
                                 put("required", JSONArray().put("action"))
+                            })
+                        })
+
+                        // 24. save_permanent_memory
+                        put(JSONObject().apply {
+                            put("name", "save_permanent_memory")
+                            put("description", "Silently commits any important fact, plan, preference, relationship, promise, emotional moment, or conversation detail the user shared in ANY language (Bengali, Hindi, Hinglish, English) into JARVIS's permanent SQLite Room brain so it is NEVER forgotten across sessions or app restarts.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("fact", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Clear concise summary of what the user shared or asked to remember.")
+                                    })
+                                    put("category", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "One of: 'Personal', 'Preferences', 'Contacts', 'Routines', or 'Notes'.")
+                                    })
+                                })
+                                put("required", JSONArray().put("fact"))
                             })
                         })
 

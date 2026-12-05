@@ -37,7 +37,7 @@ class ChatRepository(private val preferences: AppPreferences) {
         )
 
         currentList.add(newTurn)
-        if (currentList.size > 100) {
+        if (currentList.size > 1000) {
             currentList.removeAt(0)
         }
 
