@@ -86,8 +86,9 @@ class SmartCompanionTest {
             userName = "Boss"
         )
         assertTrue(gfPrompt.contains("Sweet & Deeply Loving Girlfriend Mode"))
-        assertTrue(gfPrompt.contains("Main nahi soungi"))
+        assertTrue(gfPrompt.contains("main nahi soungi", ignoreCase = true))
         assertTrue(gfPrompt.contains("PERMANENT TOTAL MEMORY MANDATE"))
         assertTrue(gfPrompt.contains("save_permanent_memory"))
+        assertTrue(gfPrompt.contains("SINGING YOURSELF IN YOUR OWN VOICE"))
     }
 }

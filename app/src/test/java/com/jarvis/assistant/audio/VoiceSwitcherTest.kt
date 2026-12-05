@@ -58,4 +58,18 @@ class VoiceSwitcherTest {
         assertTrue(normal.command is JarvisCommand.ChangePersonality)
         assertEquals(GeminiConstants.PERSONALITY_ASSISTANT, (normal.command as JarvisCommand.ChangePersonality).personality)
     }
+
+    @Test
+    fun doesNotHijackSingingRequestsAsVoiceChangeOrYouTube() {
+        val phrases = listOf(
+            "apni aawaz me ekta romantic gaan gao",
+            "tomar golay ekta gaan koro",
+            "sing a sad song for me",
+            "gana gaa ke sunao"
+        )
+        for (phrase in phrases) {
+            val res = CommandParser.parse(phrase)
+            assertTrue("Should pass to conversational singing LLM instead of $res", res.command == null)
+        }
+    }
 }

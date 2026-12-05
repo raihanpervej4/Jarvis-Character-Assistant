@@ -698,8 +698,10 @@ object CommandParser {
             listOf("aoede", "kore", "fenrir", "puck", "charon", "zephyr").any { clean.contains(it) }
 
         if (!mentionsVoice) return null
-        // Never hijack owner enrollment ("enroll voice"), voice calls, or WhatsApp commands
-        if (clean.contains("enroll") || clean.contains("profile") || clean.contains("whatsapp") || clean.contains("call")) return null
+        // Never hijack owner enrollment ("enroll voice"), voice calls, singing requests, or WhatsApp commands
+        if (clean.contains("enroll") || clean.contains("profile") || clean.contains("whatsapp") || clean.contains("call") ||
+            clean.contains("sing") || clean.contains("song") || clean.contains("gana") || clean.contains("gaana") ||
+            clean.contains("gaan") || clean.contains("গান") || clean.contains("गाना")) return null
 
         val listIntent = clean.contains("list") || clean.contains("kaun") || clean.contains("kon kon") ||
             clean.contains("what voice") || clean.contains("which voice")

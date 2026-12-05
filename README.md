@@ -11,16 +11,16 @@ An open-source Android voice assistant built with Kotlin, Gemini Live, on-device
 
 ## Download APK
 
-- **MASTER AI Latest APK (v1.9.3):** [Download Jarvis-Character-Debug.apk (MASTER AI)](https://github.com/raihanpervej4/MASTER-AI/releases/latest/download/Jarvis-Character-Debug.apk)
+- **MASTER AI Latest APK (v1.9.4):** [Download Jarvis-Character-Debug.apk (MASTER AI)](https://github.com/raihanpervej4/MASTER-AI/releases/latest/download/Jarvis-Character-Debug.apk)
 - **MASTER AI Releases:** [raihanpervej4/MASTER-AI Releases](https://github.com/raihanpervej4/MASTER-AI/releases)
-- **Jarvis-Character-Assistant Latest APK:** [Download Jarvis-Character-Debug.apk (v1.9.3)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
+- **Jarvis-Character-Assistant Latest APK:** [Download Jarvis-Character-Debug.apk (v1.9.4)](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/latest/download/Jarvis-Character-Debug.apk)
 - **All Jarvis Releases:** [raihanpervej4/Jarvis-Character-Assistant Releases](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases)
 
 ### All JARVIS APK Builds on GitHub
 
 | Release | Included Features | Download |
 | --- | --- | --- |
-| **v1.9.3 (Latest)** | Soft, Soulful, Expressive **Girlfriend Mode (Pari)** matching live romantic voice cadence, Unlimited-Feel **Permanent Brain Memory** (`save_permanent_memory` + 1000-turn history + auto prompt refresh on reconnect), **Zero Robotic Proactive Voice** (`GeminiNativeVoiceSpeaker` + `ElevenLabsVoiceEngine`), Emotional **Male Angry Mode (Kabir)** | [APK](https://github.com/raihanpervej4/MASTER-AI/releases/latest/download/Jarvis-Character-Debug.apk) |
+| **v1.9.4 (Latest)** | **Self-Singing Live AI Voice** (sings any genre—romantic, sad, rap, Bengali, Hindi, English, lullaby—directly in its own expressive voice!), Soft Soulful **Girlfriend Mode (Pari)**, **Permanent Total Memory**, **Zero Robotic Proactive Voice** (`GeminiNativeVoiceSpeaker` + `ElevenLabsVoiceEngine`), Emotional **Male Angry Mode (Kabir)** | [APK](https://github.com/raihanpervej4/MASTER-AI/releases/latest/download/Jarvis-Character-Debug.apk) |
 | **Part 8 (v1.8.9)** | Universal Accessibility Typing & Full Instagram/Telegram/App Control (Zero API), ElevenLabs Custom Voice, Voice-Controlled Self Voice Switch, RGB Screen Edge Light, Talkative Companion, Voice Lock/Unlock & Auto-Dial Fix | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/part-8/Jarvis-Character-Debug.apk) |
 | **Build #10** | Smart Voice Calling + Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-10/Jarvis-Character-Debug.apk) |
 | **Build #9** | Smart Notification Reader + Proactive Smart Companion + Battery Alerts + Instagram Voice + WhatsApp Automation + Raihan Official 7 | [APK](https://github.com/raihanpervej4/Jarvis-Character-Assistant/releases/download/build-9/Jarvis-Character-Debug.apk) |
@@ -38,7 +38,7 @@ An open-source Android voice assistant built with Kotlin, Gemini Live, on-device
 - Minimum Android version: Android 8.0 (API 26)
 - Compile and target SDK: 34
 - Java/Kotlin target: 17
-- Current app version: 1.9.3 (version code 149)
+- Current app version: 1.9.4 (version code 150)
 
 ## Getting started
 
