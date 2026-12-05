@@ -48,4 +48,7 @@ sealed class JarvisCommand {
         val targetVoice: String = "",
         val action: String = "change"
     ) : JarvisCommand()
+    data class ChangePersonality(
+        val personality: String
+    ) : JarvisCommand()
 }

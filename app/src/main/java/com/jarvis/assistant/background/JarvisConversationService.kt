@@ -23,11 +23,10 @@ import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.audio.SpeechCoordinator
 import com.jarvis.assistant.audio.VoskModelManager
 import org.json.JSONObject
 import org.vosk.Recognizer
@@ -147,10 +146,16 @@ class JarvisConversationService : Service() {
 
         fun interruptPlayback() {
             activeInstance?.let { service ->
-                if (_conversationState.value == ConversationState.SPEAKING) {
+                val active = _conversationState.value == ConversationState.SPEAKING ||
+                    service.isElevenLabsTurnInProgress ||
+                    com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking()
+                if (active) {
                     Log.i("JarvisService", "Manual interruption: stopping audio playback")
+                    service.elevenLabsTurnJob?.cancel()
+                    service.elevenLabsTurnJob = null
+                    service.isElevenLabsTurnInProgress = false
                     service.audioPlayer?.flush()
-                    com.jarvis.assistant.audio.ElevenLabsVoiceEngine.stopPlayback()
+                    SpeechCoordinator.stopAll()
                     _conversationState.value = ConversationState.LISTENING
                 }
             }
@@ -299,6 +304,9 @@ class JarvisConversationService : Service() {
     private val elevenFallbackLock = Any()
     private val elevenFallbackAudioBuffer = mutableListOf<ByteArray>()
     private var elevenFallbackAudioBufferBytes = 0
+    @Volatile
+    private var isElevenLabsTurnInProgress = false
+    private var elevenLabsTurnJob: Job? = null
     private val autonomousSpokenFingerprints = mutableListOf<String>()
     private var autonomousSpokenUpdateCount = 0
     @Volatile
@@ -487,7 +495,6 @@ class JarvisConversationService : Service() {
 
     // --- Standby / wake-word components (Pure Vosk) ---
     private var voskSpeechService: SpeechService? = null
-    private var tts: TextToSpeech? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var standbyActivatedTime = 0L
@@ -499,7 +506,9 @@ class JarvisConversationService : Service() {
         super.onCreate()
         activeInstance = this
         createChannel()
-        initTts()
+        SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.GEMINI_PCM) {
+            audioPlayer?.flush()
+        }
         headsetAudioRouter = com.jarvis.assistant.audio.HeadsetAudioRouter(applicationContext)
         taskProgressOverlay = com.jarvis.assistant.ui.agent.TaskProgressOverlay(this)
         rgbEdgeOverlayWindow = com.jarvis.assistant.ui.effects.RgbEdgeOverlayWindow(this)
@@ -572,41 +581,17 @@ class JarvisConversationService : Service() {
         }
     }
 
-    private fun initTts() {
-        try {
-            tts = TextToSpeech(applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    tts?.language = Locale.US
-                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            Log.d("JarvisService", "TTS onStart: $utteranceId")
-                        }
-
-                        override fun onDone(utteranceId: String?) {
-                            Log.d("JarvisService", "TTS onDone: $utteranceId")
-                            handleTtsDone(utteranceId)
-                        }
-
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            Log.e("JarvisService", "TTS onError: $utteranceId")
-                            handleTtsDone(utteranceId)
-                        }
-
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            Log.e("JarvisService", "TTS onError: $utteranceId code: $errorCode")
-                            handleTtsDone(utteranceId)
-                        }
-                    })
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("JarvisService", "Failed to init TTS: ${e.message}")
-        }
-    }
-
-    private fun handleTtsDone(utteranceId: String?) {
-        // Robotic system announcements disabled; all speech is handled via natural Gemini Live neural audio.
+    private fun speakUnifiedOffline(text: String, tag: String = "service") {
+        if (text.isBlank()) return
+        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+            context = this,
+            utteranceId = "${tag}_${System.currentTimeMillis()}",
+            text = text,
+            languageCode = "hi",
+            allowOverMusic = true,
+            respectDnd = false,
+            bypassBusyGuard = true
+        )
     }
 
     private fun ensureMicrophoneForegroundService() {
@@ -789,6 +774,10 @@ class JarvisConversationService : Service() {
         audioPlayer = AudioPlayer(
             onPlaybackStateChanged = { isPlaying ->
                 if (isPlaying) {
+                    elevenLabsTurnJob?.cancel()
+                    elevenLabsTurnJob = null
+                    isElevenLabsTurnInProgress = false
+                    SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.GEMINI_PCM)
                     setConversationState(ConversationState.SPEAKING)
                 } else {
                     lastPlaybackEndTime = System.currentTimeMillis()
@@ -1040,6 +1029,10 @@ class JarvisConversationService : Service() {
                             thinkingTimeoutJob = null
                             suppressAudioUntilTurnComplete = false
                             if (hasHeadset || _conversationState.value != ConversationState.SPEAKING) {
+                                elevenLabsTurnJob?.cancel()
+                                elevenLabsTurnJob = null
+                                isElevenLabsTurnInProgress = false
+                                SpeechCoordinator.stopAll()
                                 audioPlayer?.flush()
                                 currentTurnAssistantText.clear()
                                 _liveAssistantResponse.value = ""
@@ -1097,63 +1090,109 @@ class JarvisConversationService : Service() {
                             if (elevenLiveActive && !isAutonomousContinuationTurn) {
                                 if (assistantTurnText.isNotBlank()) {
                                     val textToSpeak = assistantTurnText
-                                    serviceScope.launch(Dispatchers.IO) {
-                                        var ampJob: Job? = null
-                                        val spoken = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.speakBlocking(
-                                            context = this@JarvisConversationService,
-                                            text = textToSpeak,
-                                            allowOverMusic = true,
-                                            respectDnd = false,
-                                            bypassCallGuard = true,
-                                            onStart = {
-                                                setConversationState(ConversationState.SPEAKING)
-                                                ampJob = serviceScope.launch {
-                                                    var phase = 0f
-                                                    while (isActive && com.jarvis.assistant.audio.ElevenLabsVoiceEngine.isPlaying()) {
-                                                        phase += 0.35f
-                                                        val level = (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(phase))).coerceIn(0.1f, 0.8f)
-                                                        _audioLevel.value = level
-                                                        _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData(
-                                                            amplitude = level,
-                                                            bass = level * 0.85f,
-                                                            mid = level * 0.95f,
-                                                            high = level * 0.65f,
-                                                            pitchHz = 185f
-                                                        )
-                                                        delay(50L)
-                                                    }
-                                                }
-                                            },
-                                            onComplete = {
-                                                ampJob?.cancel()
-                                                _audioLevel.value = 0f
-                                                _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
-                                                if (_conversationState.value == ConversationState.SPEAKING) {
-                                                    setConversationState(if (_isSessionOn.value) ConversationState.LISTENING else ConversationState.IDLE)
-                                                }
-                                            }
-                                        )
-                                        if (!spoken) {
-                                            if (fallbackPcmChunks.isNotEmpty()) {
-                                                Log.w("JarvisService", "ElevenLabs unavailable; replaying buffered Gemini voice audio (${fallbackPcmChunks.size} chunks)")
-                                                setConversationState(ConversationState.SPEAKING)
-                                                fallbackPcmChunks.forEach { audioPlayer?.enqueueAudio(it) }
-                                                audioPlayer?.notifyTurnComplete()
-                                            } else {
-                                                com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                                    if (!SpeechCoordinator.shouldSpeak(textToSpeak, windowMs = 4500L)) {
+                                        Log.i("JarvisService", "Suppressed duplicate live turn playback: '${textToSpeak.take(40)}'")
+                                        finalizeTurn()
+                                    } else {
+                                        isElevenLabsTurnInProgress = true
+                                        audioPlayer?.flush()
+                                        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.stopAndroidTtsOnly()
+                                        elevenLabsTurnJob?.cancel()
+                                        elevenLabsTurnJob = serviceScope.launch(Dispatchers.IO) {
+                                            var ampJob: Job? = null
+                                            var fallbackPlayerStarted = false
+                                            try {
+                                                val spoken = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.speakBlocking(
                                                     context = this@JarvisConversationService,
-                                                    utteranceId = "live_fallback_${System.currentTimeMillis()}",
                                                     text = textToSpeak,
-                                                    languageCode = "hi",
                                                     allowOverMusic = true,
                                                     respectDnd = false,
-                                                    bypassBusyGuard = true
+                                                    bypassCallGuard = true,
+                                                    interruptPrevious = true,
+                                                    onStart = {
+                                                        setConversationState(ConversationState.SPEAKING)
+                                                        ampJob = serviceScope.launch {
+                                                            var phase = 0f
+                                                            while (isActive && com.jarvis.assistant.audio.ElevenLabsVoiceEngine.isPlaying()) {
+                                                                phase += 0.35f
+                                                                val level = (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(phase))).coerceIn(0.1f, 0.8f)
+                                                                _audioLevel.value = level
+                                                                _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData(
+                                                                    amplitude = level,
+                                                                    bass = level * 0.85f,
+                                                                    mid = level * 0.95f,
+                                                                    high = level * 0.65f,
+                                                                    pitchHz = 185f
+                                                                )
+                                                                delay(50L)
+                                                            }
+                                                        }
+                                                    },
+                                                    onComplete = {
+                                                        ampJob?.cancel()
+                                                        lastPlaybackEndTime = System.currentTimeMillis()
+                                                        _audioLevel.value = 0f
+                                                        _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
+                                                    }
                                                 )
+                                                if (!spoken) {
+                                                    ampJob?.cancel()
+                                                    if (fallbackPcmChunks.isNotEmpty()) {
+                                                        Log.w("JarvisService", "ElevenLabs unavailable; replaying buffered Gemini voice audio (${fallbackPcmChunks.size} chunks)")
+                                                        fallbackPlayerStarted = true
+                                                        SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.GEMINI_PCM)
+                                                        setConversationState(ConversationState.SPEAKING)
+                                                        fallbackPcmChunks.forEach { audioPlayer?.enqueueAudio(it) }
+                                                        audioPlayer?.notifyTurnComplete()
+                                                    } else {
+                                                        Log.w("JarvisService", "ElevenLabs unavailable & no PCM buffer; using unified Main-Looper voice fallback")
+                                                        SpeechCoordinator.resetDedup()
+                                                        fallbackPlayerStarted = true
+                                                        setConversationState(ConversationState.SPEAKING)
+                                                        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                                                            context = this@JarvisConversationService,
+                                                            utteranceId = "live_fallback_${System.currentTimeMillis()}",
+                                                            text = textToSpeak,
+                                                            languageCode = "hi",
+                                                            allowOverMusic = true,
+                                                            respectDnd = false,
+                                                            bypassBusyGuard = true,
+                                                            skipElevenLabs = true,
+                                                            onComplete = {
+                                                                isElevenLabsTurnInProgress = false
+                                                                lastPlaybackEndTime = System.currentTimeMillis()
+                                                                serviceScope.launch(Dispatchers.Main) {
+                                                                    finalizeTurn()
+                                                                    if (_conversationState.value == ConversationState.SPEAKING) {
+                                                                        setConversationState(if (_isSessionOn.value) ConversationState.LISTENING else ConversationState.IDLE)
+                                                                    }
+                                                                }
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                            } finally {
+                                                ampJob?.cancel()
+                                                if (!fallbackPlayerStarted) {
+                                                    isElevenLabsTurnInProgress = false
+                                                    lastPlaybackEndTime = System.currentTimeMillis()
+                                                    _audioLevel.value = 0f
+                                                    _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
+                                                    serviceScope.launch(Dispatchers.Main) {
+                                                        finalizeTurn()
+                                                        if (_conversationState.value == ConversationState.SPEAKING) {
+                                                            setConversationState(if (_isSessionOn.value) ConversationState.LISTENING else ConversationState.IDLE)
+                                                        }
+                                                    }
+                                                } else {
+                                                    isElevenLabsTurnInProgress = false
+                                                }
                                             }
                                         }
                                     }
                                 } else if (fallbackPcmChunks.isNotEmpty()) {
                                     Log.i("JarvisService", "No transcript on turn; replaying buffered Gemini voice audio")
+                                    SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.GEMINI_PCM)
                                     setConversationState(ConversationState.SPEAKING)
                                     fallbackPcmChunks.forEach { audioPlayer?.enqueueAudio(it) }
                                     audioPlayer?.notifyTurnComplete()
@@ -1245,8 +1284,8 @@ class JarvisConversationService : Service() {
                                 lastCompletedTaskSummary = null
                                 val isLive = liveWebSocket?.isSessionReady() == true
                                 if (!preferences.isSilentExecutionMode && !isLive) {
-                                    Log.i("JarvisService", "Offline fallback: Speaking confirmation via TTS: '$summaryToSpeak'")
-                                    tts?.speak(summaryToSpeak, TextToSpeech.QUEUE_FLUSH, null, "task_done")
+                                    Log.i("JarvisService", "Offline fallback: Speaking confirmation via unified voice: '$summaryToSpeak'")
+                                    speakUnifiedOffline(summaryToSpeak.orEmpty(), "task_done")
                                 }
                             }
 
@@ -1303,7 +1342,9 @@ class JarvisConversationService : Service() {
                                                 Log.i("JarvisService", "Auto-resume cancelled because the task/session changed or the user spoke")
                                                 return@launch
                                             }
-                                            val playbackActive = audioPlayer?.isPlaying() == true || tts?.isSpeaking == true ||
+                                            val playbackActive = audioPlayer?.isPlaying() == true ||
+                                                isElevenLabsTurnInProgress ||
+                                                com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking() ||
                                                 _conversationState.value == ConversationState.SPEAKING
                                             if (playbackActive) {
                                                 quietSince = 0L
@@ -1478,8 +1519,10 @@ class JarvisConversationService : Service() {
                     return@AudioRecorder
                 }
 
-                // Assistant is speaking / AudioTrack or TTS is actively playing:
-                val isSpeakerActive = (audioPlayer?.isPlaying() == true) || (tts?.isSpeaking == true) ||
+                // Assistant is speaking / AudioTrack, ElevenLabs, or TTS is actively playing/synthesizing:
+                val isSpeakerActive = isElevenLabsTurnInProgress ||
+                        (audioPlayer?.isPlaying() == true) ||
+                        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking() ||
                         (_conversationState.value == ConversationState.SPEAKING)
 
                 if (isSpeakerActive) {
@@ -1493,8 +1536,11 @@ class JarvisConversationService : Service() {
                             consecutiveVoicedFrames++
                             if (consecutiveVoicedFrames >= 4) {
                                 Log.i("JarvisService", "Headset voice barge-in: user spoke over assistant (amp=$amplitude)")
+                                elevenLabsTurnJob?.cancel()
+                                elevenLabsTurnJob = null
+                                isElevenLabsTurnInProgress = false
                                 audioPlayer?.flush()
-                                try { tts?.stop() } catch (_: Exception) {}
+                                SpeechCoordinator.stopAll()
                                 setConversationState(ConversationState.LISTENING)
                                 lastUserSpeechDetectedTime = now
                                 hasSpeechInCurrentUtterance = true
@@ -2616,9 +2662,9 @@ class JarvisConversationService : Service() {
                                     result.put("system_directive", "TASK COMPLETED: Speak ONE short confirmation sentence to the user in your natural voice: '$summary'. Do NOT repeat if already spoken.")
                                 }
                                 if (!alreadySpoke && liveWebSocket?.isSessionReady() != true) {
-                                    // Offline fallback: speak via TTS only when Gemini Live is offline
+                                    // Offline fallback: speak via unified voice only when Gemini Live is offline
                                     lastCompletedTaskSummary = null
-                                    tts?.speak(summary, TextToSpeech.QUEUE_FLUSH, null, "task_done")
+                                    speakUnifiedOffline(summary, "task_done")
                                 }
                             }
                         }
@@ -3290,7 +3336,12 @@ class JarvisConversationService : Service() {
     private fun stopActiveConversation() {
         inactivityJob?.cancel()
         inactivityJob = null
+        elevenLabsTurnJob?.cancel()
+        elevenLabsTurnJob = null
+        isElevenLabsTurnInProgress = false
         cancelAllActiveTools()
+        SpeechCoordinator.stopAll()
+        SpeechCoordinator.resetDedup()
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
         _isSessionOn.value = false
         finalizeTurn()
@@ -3684,11 +3735,8 @@ class JarvisConversationService : Service() {
         rgbEdgeOverlayWindow = null
         stopActiveConversation()
         exitStandbyListening()
-        try {
-            tts?.stop()
-            tts?.shutdown()
-        } catch (_: Exception) {}
-        tts = null
+        SpeechCoordinator.unregisterStopHandler(SpeechCoordinator.Engine.GEMINI_PCM)
+        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.stopSpeaking(stopElevenLabs = true)
         try {
             voskSpeechService?.stop()
         } catch (_: Exception) {}

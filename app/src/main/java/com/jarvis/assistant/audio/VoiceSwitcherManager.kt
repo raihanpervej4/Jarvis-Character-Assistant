@@ -137,6 +137,7 @@ object VoiceSwitcherManager {
                     val msg = "Boss, ElevenLabs API key abhi Settings mein set nahi hai. Pehle Settings mein ElevenLabs key daal dijiye, ya main apni Aoede, Kore, Puck, Charon, Fenrir voices turant change kar sakti hoon."
                     return VoiceChangeResult(false, prefs.voice, "gemini", false, msg)
                 }
+                SpeechCoordinator.stopAll()
                 prefs.elevenLabsEnabled = resolution.enable
                 prefs.elevenLabsLiveEnabled = resolution.enable
                 val willRestart = !resolution.enable && JarvisConversationService.isSessionOn.value
@@ -165,6 +166,7 @@ object VoiceSwitcherManager {
                     val msg = "Boss, ElevenLabs API key set nahi hone ki wajah se '${fallbackOpt.name}' voice lagaa di hai (${fallbackOpt.description})."
                     return VoiceChangeResult(true, fallbackOpt.name, "gemini", liveOn, msg)
                 }
+                SpeechCoordinator.stopAll()
                 prefs.elevenLabsEnabled = true
                 prefs.elevenLabsLiveEnabled = true
                 prefs.elevenLabsVoiceId = resolution.item.voiceId
@@ -178,6 +180,7 @@ object VoiceSwitcherManager {
 
             is TargetResolution.GeminiVoice, TargetResolution.CycleNext -> {
                 if (prefs.elevenLabsEnabled && resolution is TargetResolution.CycleNext && prefs.elevenLabsApiKey.isNotBlank()) {
+                    SpeechCoordinator.stopAll()
                     val presets = ElevenLabsVoiceEngine.BUILTIN_FREE_PRESETS
                     val curIdx = presets.indexOfFirst { it.voiceId == prefs.elevenLabsVoiceId }
                     val nextPreset = presets[(curIdx + 1) % presets.size]
@@ -191,6 +194,7 @@ object VoiceSwitcherManager {
                 }
 
                 // Switch Gemini Live voice cleanly
+                SpeechCoordinator.stopAll()
                 if (prefs.elevenLabsEnabled) {
                     prefs.elevenLabsLiveEnabled = false
                 }
@@ -212,6 +216,38 @@ object VoiceSwitcherManager {
                 return VoiceChangeResult(true, chosen.name, "gemini", liveOn, msg)
             }
         }
+    }
+
+    fun applyPersonalityCommand(
+        context: Context,
+        personality: String,
+        speakConfirmation: Boolean = true
+    ): String {
+        val appContext = context.applicationContext
+        val prefs = try {
+            (appContext as? JarvisApp)?.preferences ?: AppPreferences(appContext)
+        } catch (_: Exception) {
+            AppPreferences(appContext)
+        }
+        SpeechCoordinator.stopAll()
+        prefs.personality = personality
+        val msg = when (personality) {
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ->
+                "Hmph! Thik hai, ab Angry Mode on hai. Zyada pareshan mat karna mujhe, samjhe?"
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND ->
+                "Aww shona! Girlfriend Mode activate ho gaya hai. Ab bolo meri jaan, kya baat karni hai?"
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND ->
+                "Hey, Kabir Boyfriend Mode ready hai! Batao kya chal raha hai?"
+            else ->
+                "Boss, Jarvis Pro standard mode activate ho gaya hai."
+        }
+        if (JarvisConversationService.isSessionOn.value) {
+            scheduleSessionRestart(delayLongerForLiveReply = true)
+        }
+        if (speakConfirmation) {
+            IndianFemaleVoiceSpeaker.speak(appContext, "persona_${System.currentTimeMillis()}", msg, "hi", allowOverMusic = true, respectDnd = false)
+        }
+        return msg
     }
 
     private fun scheduleSessionRestart(delayLongerForLiveReply: Boolean) {

@@ -6,6 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import android.text.Editable
 import android.text.TextWatcher
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.data.model.GeminiConstants
 import com.jarvis.assistant.databinding.ActivityPersonaBinding
 import com.jarvis.assistant.util.ThemeManager
@@ -39,6 +40,7 @@ class PersonaActivity : AppCompatActivity() {
         val current = preferences.personality
         val initialPersona = when (current) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> GeminiConstants.PERSONALITY_GIRLFRIEND
+            GeminiConstants.PERSONALITY_ANGRY_GF -> GeminiConstants.PERSONALITY_ANGRY_GF
             GeminiConstants.PERSONALITY_BOYFRIEND -> GeminiConstants.PERSONALITY_BOYFRIEND
             GeminiConstants.PERSONALITY_TECHGPT_X -> GeminiConstants.PERSONALITY_TECHGPT_X
             else -> GeminiConstants.PERSONALITY_ASSISTANT
@@ -66,6 +68,10 @@ class PersonaActivity : AppCompatActivity() {
             selectPersona(GeminiConstants.PERSONALITY_GIRLFRIEND, updateVoiceDefault = true)
         }
 
+        binding.cardPersonaAngryGf.setOnClickListener {
+            selectPersona(GeminiConstants.PERSONALITY_ANGRY_GF, updateVoiceDefault = true)
+        }
+
         binding.cardPersonaBoyfriend.setOnClickListener {
             selectPersona(GeminiConstants.PERSONALITY_BOYFRIEND, updateVoiceDefault = true)
         }
@@ -84,12 +90,14 @@ class PersonaActivity : AppCompatActivity() {
 
         binding.rbSelectJarvis.isChecked = (personaKey == GeminiConstants.PERSONALITY_ASSISTANT)
         binding.rbSelectGirlfriend.isChecked = (personaKey == GeminiConstants.PERSONALITY_GIRLFRIEND)
+        binding.rbSelectAngryGf.isChecked = (personaKey == GeminiConstants.PERSONALITY_ANGRY_GF)
         binding.rbSelectBoyfriend.isChecked = (personaKey == GeminiConstants.PERSONALITY_BOYFRIEND)
         binding.rbSelectTechGpt.isChecked = (personaKey == GeminiConstants.PERSONALITY_TECHGPT_X)
 
         if (updateVoiceDefault) {
             when (personaKey) {
-                GeminiConstants.PERSONALITY_GIRLFRIEND -> selectVoice("Aoede")
+                GeminiConstants.PERSONALITY_GIRLFRIEND,
+                GeminiConstants.PERSONALITY_ANGRY_GF -> selectVoice("Aoede")
                 GeminiConstants.PERSONALITY_BOYFRIEND -> selectVoice("Fenrir")
                 GeminiConstants.PERSONALITY_TECHGPT_X -> selectVoice("Puck")
                 else -> selectVoice("Charon")
@@ -102,6 +110,7 @@ class PersonaActivity : AppCompatActivity() {
         if (!::binding.isInitialized) return
         val persona = when (currentSelectedPersona) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari"
+            GeminiConstants.PERSONALITY_ANGRY_GF -> "Pari (Angry Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7"
             else -> "Jarvis Pro"
@@ -146,9 +155,14 @@ class PersonaActivity : AppCompatActivity() {
 
         val personaDisplayName = when (currentSelectedPersona) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari (Girlfriend Mode)"
+            GeminiConstants.PERSONALITY_ANGRY_GF -> "Pari (Angry Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir (Boyfriend Mode)"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7 Neural Core"
             else -> "Jarvis Pro"
+        }
+
+        if (JarvisConversationService.isSessionOn.value) {
+            JarvisConversationService.restartSession()
         }
 
         Toast.makeText(

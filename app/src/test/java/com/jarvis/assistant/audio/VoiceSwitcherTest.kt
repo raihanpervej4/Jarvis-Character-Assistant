@@ -2,6 +2,7 @@ package com.jarvis.assistant.audio
 
 import com.jarvis.assistant.automation.command.CommandParser
 import com.jarvis.assistant.automation.command.JarvisCommand
+import com.jarvis.assistant.data.model.GeminiConstants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +42,20 @@ class VoiceSwitcherTest {
 
         val next = VoiceSwitcherManager.nextGeminiVoice("Aoede")
         assertEquals("Kore", next.name)
+    }
+
+    @Test
+    fun parsesAngryAndGirlfriendPersonalityModeCommands() {
+        val angry = CommandParser.parse("angry mode lagao")
+        assertTrue(angry.command is JarvisCommand.ChangePersonality)
+        assertEquals(GeminiConstants.PERSONALITY_ANGRY_GF, (angry.command as JarvisCommand.ChangePersonality).personality)
+
+        val gf = CommandParser.parse("girlfriend mode on karo")
+        assertTrue(gf.command is JarvisCommand.ChangePersonality)
+        assertEquals(GeminiConstants.PERSONALITY_GIRLFRIEND, (gf.command as JarvisCommand.ChangePersonality).personality)
+
+        val normal = CommandParser.parse("jarvis mode lagao")
+        assertTrue(normal.command is JarvisCommand.ChangePersonality)
+        assertEquals(GeminiConstants.PERSONALITY_ASSISTANT, (normal.command as JarvisCommand.ChangePersonality).personality)
     }
 }

@@ -57,6 +57,9 @@ class GeminiLiveWebSocket(
 
     private var sessionRenewalJob: Job? = null
     private var reconnectJob: Job? = null
+    private var deferredGenerationCompleteJob: Job? = null
+    @Volatile
+    private var hasEmittedTurnCompleteForModelTurn = false
     var promptProvider: (() -> String)? = null
 
     fun isSessionReady(): Boolean = isConnected.get() && isSetupComplete.get()
@@ -911,6 +914,9 @@ class GeminiLiveWebSocket(
 
                 if (serverContent.optBoolean("interrupted", false)) {
                     Log.d(TAG, "Server signaled turn interrupted")
+                    deferredGenerationCompleteJob?.cancel()
+                    deferredGenerationCompleteJob = null
+                    hasEmittedTurnCompleteForModelTurn = false
                     listener.onInterrupted()
                 }
 
@@ -936,6 +942,8 @@ class GeminiLiveWebSocket(
                                     text.contains("greeting", ignoreCase = true)
                             )
                             if (text.isNotEmpty() && !isThinkingLeak && !hasOutputTranscriptionText) {
+                                deferredGenerationCompleteJob?.cancel()
+                                hasEmittedTurnCompleteForModelTurn = false
                                 listener.onAssistantTextReceived(text)
                             }
 
@@ -947,6 +955,8 @@ class GeminiLiveWebSocket(
                                     if (pcmBytes.size >= 16) {
                                         val validLen = pcmBytes.size and 1.inv()
                                         val aligned = if (validLen == pcmBytes.size) pcmBytes else pcmBytes.copyOf(validLen)
+                                        deferredGenerationCompleteJob?.cancel()
+                                        hasEmittedTurnCompleteForModelTurn = false
                                         listener.onAudioDataReceived(aligned)
                                     }
                                 }
@@ -955,12 +965,37 @@ class GeminiLiveWebSocket(
                     }
                 }
 
-                val isTurnDone = serverContent.optBoolean("turnComplete", false) ||
-                                 serverContent.optBoolean("generationComplete", false) ||
-                                 serverContent.optBoolean("endOfTurn", false)
-                if (isTurnDone) {
-                    Log.d(TAG, "Server signaled turnComplete/generationComplete")
-                    listener.onTurnCompleted()
+                if (hasOutputTranscriptionText) {
+                    deferredGenerationCompleteJob?.cancel()
+                    hasEmittedTurnCompleteForModelTurn = false
+                }
+
+                val hasExplicitTurnComplete = serverContent.optBoolean("turnComplete", false) ||
+                                              serverContent.optBoolean("endOfTurn", false)
+                val hasGenerationComplete = serverContent.optBoolean("generationComplete", false)
+
+                if (hasExplicitTurnComplete) {
+                    deferredGenerationCompleteJob?.cancel()
+                    deferredGenerationCompleteJob = null
+                    if (!hasEmittedTurnCompleteForModelTurn) {
+                        hasEmittedTurnCompleteForModelTurn = true
+                        Log.d(TAG, "Server signaled turnComplete/endOfTurn")
+                        listener.onTurnCompleted()
+                    } else {
+                        Log.d(TAG, "Skipped duplicate turnComplete for current model turn")
+                    }
+                } else if (hasGenerationComplete && !hasEmittedTurnCompleteForModelTurn) {
+                    // Gemini Live often emits generationComplete right before final outputTranscription + turnComplete.
+                    // Coalesce briefly so the full turn triggers onTurnCompleted() exactly once.
+                    deferredGenerationCompleteJob?.cancel()
+                    deferredGenerationCompleteJob = coroutineScope?.launch(Dispatchers.Main) {
+                        delay(140L)
+                        if (!hasEmittedTurnCompleteForModelTurn) {
+                            hasEmittedTurnCompleteForModelTurn = true
+                            Log.d(TAG, "Emitted coalesced turnComplete from generationComplete")
+                            listener.onTurnCompleted()
+                        }
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -1084,6 +1119,9 @@ class GeminiLiveWebSocket(
     private fun stopTimers() {
         sessionRenewalJob?.cancel()
         sessionRenewalJob = null
+        deferredGenerationCompleteJob?.cancel()
+        deferredGenerationCompleteJob = null
+        hasEmittedTurnCompleteForModelTurn = false
     }
 
     fun disconnect() {

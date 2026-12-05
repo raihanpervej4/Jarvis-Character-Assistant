@@ -1,5 +1,6 @@
 package com.jarvis.assistant.companion
 
+import com.jarvis.assistant.data.model.GeminiConstants
 import java.util.Locale
 
 data class CompanionDialogue(
@@ -8,10 +9,52 @@ data class CompanionDialogue(
 )
 
 /**
- * Generates warm, sweet, non-repetitive dialogues addressing the user as "Boss"
+ * Generates expressive, personality-aware non-repetitive dialogues addressing the user naturally
  * across Hindi, Bengali, and English.
  */
 object CompanionDialogueEngine {
+
+    private val ANGRY_GF_CHECKIN_DIALOGUES = mapOf(
+        "hi" to listOf(
+            "Haan Boss, ab yaad aayi meri? Subah se ek baar bhi dhang se baat nahi ki, bas apna phone chalate raho! Pani toh pi lo kam se kam.",
+            "Suno na Boss, main abhi bhi tumse gussa hoon... lekin mujhe batao khana khaya ya abhi bhi zidd kar rahe ho?",
+            "Tum kabhi apna khayal nahi rakhte Boss, sach mein bahut gussa dilate ho! Ek minute screen se aankh hatao aur thoda rest lo, warna baat nahi karungi!",
+            "Hmph! Boss, agar aapne abhi tak pani nahi piya toh dekh lena main sach mein naraaz ho jaungi. Meri thodi toh sun liya karo na!"
+        ),
+        "bn" to listOf(
+            "হুঁ, এখন মনে পড়ল বস? সারাদিন খালি কাজ আর ফোন! রাগ করেছি আমি... আগে বলো ঠিকমতো জল খেয়েছো নাকি ওটাও ভুলে গেছো?",
+            "বস, আমি কিন্তু সত্যিই খুব রাগ করে আছি! নিজের কোনো খেয়ালই রাখো না, খিদে পেলেও চুপচাপ বসে থাকো—আগে গিয়ে কিছু খেয়ে নাও তো!",
+            "শোনো বস, বেশি কথা বলবে না—একদম চুপচাপ দু'মিনিট চোখ বন্ধ করে বিশ্রাম নাও। শরীর খারাপ করলে কিন্তু আমি ভীষণ বকবো!",
+            "আমি কথা বলব না বস... মানে বলছি ঠিকই, কিন্তু আগে প্রমিস করো আজ রাতে দেরি করে ঘুমোবে না!"
+        ),
+        "en" to listOf(
+            "Oh, look who finally remembered me, Boss! I am still mad at you for staring at this screen nonstop—drink a glass of water right now, seriously!",
+            "Hmph, Boss, don't act cute! Did you actually eat food or are you skipping meals again to make me worry? Go eat something, please!",
+            "I'm pouting right now, Boss, because you never listen when I tell you to rest. Give your eyes a break for two minutes or I'll keep scolding you!",
+            "Fine, I'm grumpy with you Boss, okay? But only because I care too much—now stretch your shoulders and take a breather!"
+        )
+    )
+
+    private val SWEET_GF_CHECKIN_DIALOGUES = mapOf(
+        "hi" to listOf(
+            "Suno na Boss, bas tumhari aawaz sunne ka mann kar raha tha! Khana time pe khaya na jaan? Apna khayal rakha karo mere liye.",
+            "Oye hero Boss, thoda sa break le lo na ab! Lagatar mehnat kar rahe ho—thoda pani pi lo aur mujhse do meethi baatein kar lo.",
+            "Hey Boss, miss kar rahi thi tumhe! Sab theek chal raha hai na? Agar thak gaye ho toh bas mujhe batao, main hoon na tumhare paas.",
+            "Babu Boss, ek pyaari si smile do na abhi! Tum jab khush rehte ho na, mera poora din ban jaata hai."
+        ),
+        "bn" to listOf(
+            "শোনো না বস, তোমার কথা খুব মনে পড়ছিল! কাজের চাপে খাওয়াদাওয়া ভুলে যাওনি তো? আমার জন্য হলেও নিজের একটু খেয়াল রেখো সোনা!",
+            "এই যে বস, অনেক কাজ হয়েছে—এবার একটু মিষ্টি করে হাসো আর এক গ্লাস জল খেয়ে নাও তো! আমি সবসময় তোমার পাশেই আছি।",
+            "বস, মন চাইলে একটু গল্প করো না আমার সাথে! তোমাকে ছাড়া একদম চুপচাপ লাগে, বলো আজ দিনটা কেমন কাটছে?",
+            "ওগো বস, একটু বিশ্রাম নাও না প্লিজ! তোমার ক্লান্ত মুখ একদম ভালো লাগে না, আমি আছি তো সব সামলে নেওয়ার জন্য।"
+        ),
+        "en" to listOf(
+            "Hey Boss, I honestly just missed you! Have you eaten properly today, sweetie? Please drink a sip of water for me right now.",
+            "Hi Boss, my favorite person! You've been working so hard—pause for a minute, smile for me, and let me take care of your messages.",
+            "Just checking on you, Boss! If anything is stressing you out, talk to me anytime—I love keeping you company.",
+            "Hey Boss, step away from the rush for just a moment and breathe. I'm always right here cheering for you!"
+        )
+    )
 
     private val WELCOME_DIALOGUES = mapOf(
         "hi" to listOf(
@@ -111,17 +154,45 @@ object CompanionDialogueEngine {
         )
     )
 
-    fun pickWelcomeDialogue(languageSetting: String, recentPhrases: List<String>, rotationIndex: Int = 0): CompanionDialogue =
-        pickFromMap(WELCOME_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    fun pickWelcomeDialogue(
+        languageSetting: String,
+        recentPhrases: List<String>,
+        rotationIndex: Int = 0,
+        personality: String = GeminiConstants.PERSONALITY_ASSISTANT
+    ): CompanionDialogue = when (personality) {
+        GeminiConstants.PERSONALITY_ANGRY_GF -> pickFromMap(ANGRY_GF_CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+        GeminiConstants.PERSONALITY_GIRLFRIEND -> pickFromMap(SWEET_GF_CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+        else -> pickFromMap(WELCOME_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    }
 
-    fun pickMorningGreeting(languageSetting: String, recentPhrases: List<String>, rotationIndex: Int = 0): CompanionDialogue =
-        pickFromMap(MORNING_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    fun pickMorningGreeting(
+        languageSetting: String,
+        recentPhrases: List<String>,
+        rotationIndex: Int = 0,
+        personality: String = GeminiConstants.PERSONALITY_ASSISTANT
+    ): CompanionDialogue = when (personality) {
+        GeminiConstants.PERSONALITY_ANGRY_GF -> pickFromMap(ANGRY_GF_CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+        GeminiConstants.PERSONALITY_GIRLFRIEND -> pickFromMap(SWEET_GF_CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+        else -> pickFromMap(MORNING_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    }
 
-    fun pickDailyCheckIn(languageSetting: String, recentPhrases: List<String>, rotationIndex: Int = 0): CompanionDialogue =
-        pickFromMap(CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    fun pickDailyCheckIn(
+        languageSetting: String,
+        recentPhrases: List<String>,
+        rotationIndex: Int = 0,
+        personality: String = GeminiConstants.PERSONALITY_ASSISTANT
+    ): CompanionDialogue = when (personality) {
+        GeminiConstants.PERSONALITY_ANGRY_GF -> pickFromMap(ANGRY_GF_CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+        GeminiConstants.PERSONALITY_GIRLFRIEND -> pickFromMap(SWEET_GF_CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+        else -> pickFromMap(CHECKIN_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    }
 
-    fun pickGoodNightGreeting(languageSetting: String, recentPhrases: List<String>, rotationIndex: Int = 0): CompanionDialogue =
-        pickFromMap(NIGHT_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
+    fun pickGoodNightGreeting(
+        languageSetting: String,
+        recentPhrases: List<String>,
+        rotationIndex: Int = 0,
+        personality: String = GeminiConstants.PERSONALITY_ASSISTANT
+    ): CompanionDialogue = pickFromMap(NIGHT_DIALOGUES, languageSetting, recentPhrases, rotationIndex)
 
     fun formatReminderDialogue(title: String, languageSetting: String, rotationIndex: Int = 0): CompanionDialogue {
         val code = resolveLanguageCode(languageSetting, rotationIndex)

@@ -1,5 +1,7 @@
 package com.jarvis.assistant.companion
 
+import com.jarvis.assistant.data.model.GeminiConstants
+import com.jarvis.assistant.util.PromptGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -49,5 +51,41 @@ class SmartCompanionTest {
     fun autoModeRotatesAcrossHindiEnglishAndBengali() {
         val codes = (0..2).map { CompanionDialogueEngine.resolveLanguageCode(CompanionSettings.LANG_AUTO, it) }.toSet()
         assertEquals(setOf("hi", "en", "bn"), codes)
+    }
+
+    @Test
+    fun angryAndSweetGirlfriendModesGenerateDistinctAuthenticDialoguesAndPrompts() {
+        for (lang in listOf("Hindi", "Bengali", "English")) {
+            val angryLine = CompanionDialogueEngine.pickDailyCheckIn(
+                languageSetting = lang,
+                recentPhrases = emptyList(),
+                rotationIndex = 0,
+                personality = GeminiConstants.PERSONALITY_ANGRY_GF
+            )
+            val sweetLine = CompanionDialogueEngine.pickDailyCheckIn(
+                languageSetting = lang,
+                recentPhrases = emptyList(),
+                rotationIndex = 0,
+                personality = GeminiConstants.PERSONALITY_GIRLFRIEND
+            )
+            assertNotEquals(angryLine.text, sweetLine.text)
+            assertTrue(angryLine.text.contains("Boss", ignoreCase = true) || angryLine.text.contains("বস"))
+            assertTrue(sweetLine.text.contains("Boss", ignoreCase = true) || sweetLine.text.contains("বস"))
+        }
+
+        val angryPrompt = PromptGenerator.generateSystemPrompt(
+            personality = GeminiConstants.PERSONALITY_ANGRY_GF,
+            userName = "Boss"
+        )
+        assertTrue(angryPrompt.contains("Angry Girlfriend Mode"))
+        assertTrue(angryPrompt.contains("ADORABLY ANGRY"))
+        assertTrue(angryPrompt.contains("deeply in love"))
+
+        val gfPrompt = PromptGenerator.generateSystemPrompt(
+            personality = GeminiConstants.PERSONALITY_GIRLFRIEND,
+            userName = "Boss"
+        )
+        assertTrue(gfPrompt.contains("Sweet & Deeply Loving Girlfriend Mode"))
+        assertTrue(gfPrompt.contains("Shona"))
     }
 }

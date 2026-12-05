@@ -10,6 +10,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.audio.ElevenLabsVoiceEngine
+import com.jarvis.assistant.audio.SpeechCoordinator
+import com.jarvis.assistant.background.JarvisConversationService
 import com.jarvis.assistant.databinding.ActivityElevenlabsSettingsBinding
 import com.jarvis.assistant.util.ThemeManager
 import kotlinx.coroutines.Dispatchers
@@ -67,14 +69,31 @@ class ElevenLabsSettingsActivity : AppCompatActivity() {
             Toast.makeText(this, "Please enter your ElevenLabs API Key first.", Toast.LENGTH_SHORT).show()
             return false
         }
+        val prevVoiceId = preferences.elevenLabsVoiceId
+        val prevLive = preferences.elevenLabsLiveEnabled
+        val prevEnabled = preferences.elevenLabsEnabled
+
+        SpeechCoordinator.stopAll()
+        SpeechCoordinator.resetDedup()
+
         preferences.elevenLabsEnabled = enabled
         preferences.elevenLabsLiveEnabled = live
         preferences.elevenLabsApiKey = apiKey
         if (voiceId.isNotBlank()) {
             preferences.elevenLabsVoiceId = voiceId
+            if (!voiceId.equals(prevVoiceId, ignoreCase = true) && binding.tvSelectedVoiceName.text?.contains(voiceId) != true) {
+                val presetMatch = ElevenLabsVoiceEngine.BUILTIN_FREE_PRESETS.firstOrNull {
+                    it.voiceId.equals(voiceId, ignoreCase = true)
+                }
+                preferences.elevenLabsVoiceName = presetMatch?.name ?: "Custom (${voiceId.take(8)})"
+                binding.tvSelectedVoiceName.text = "Selected Voice: ${preferences.elevenLabsVoiceName}"
+            }
         }
         preferences.elevenLabsModelId = model
         refreshBadge()
+        if (JarvisConversationService.isSessionOn.value && (prevLive != live || prevEnabled != enabled || !voiceId.equals(prevVoiceId, ignoreCase = true))) {
+            JarvisConversationService.restartSession()
+        }
         return true
     }
 

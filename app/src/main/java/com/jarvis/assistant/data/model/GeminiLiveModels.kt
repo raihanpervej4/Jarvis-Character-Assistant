@@ -54,6 +54,7 @@ object GeminiConstants {
 
     const val PERSONALITY_ASSISTANT = "Jarvis Pro"
     const val PERSONALITY_GIRLFRIEND = "Girlfriend Mode"
+    const val PERSONALITY_ANGRY_GF = "Angry Mode"
     const val PERSONALITY_BOYFRIEND = "Boyfriend Mode"
     const val PERSONALITY_TECHGPT_X = "Raihan Official 7 Mode"
     const val PERSONALITY_COMPANION = "Companion Mode"
@@ -63,6 +64,7 @@ object GeminiConstants {
     val SUPPORTED_PERSONALITIES = listOf(
         PERSONALITY_ASSISTANT,
         PERSONALITY_GIRLFRIEND,
+        PERSONALITY_ANGRY_GF,
         PERSONALITY_BOYFRIEND,
         PERSONALITY_TECHGPT_X,
         PERSONALITY_COMPANION,

@@ -15,7 +15,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ElevenLabsVoiceItem(
     val voiceId: String,
@@ -41,8 +43,22 @@ object ElevenLabsVoiceEngine {
     }
 
     private val playerLock = Any()
+    private val synthesisLock = Any()
+    private val speakSerializeLock = Any()
+    private val activeRequestCount = AtomicInteger(0)
+
     @Volatile
     private var activePlayer: MediaPlayer? = null
+    @Volatile
+    private var activeCompletionLatch: CountDownLatch? = null
+
+    init {
+        SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.ELEVENLABS) {
+            stopPlayback()
+        }
+    }
+
+    fun isBusy(): Boolean = activeRequestCount.get() > 0 || isPlaying()
     private var focusRequest: AudioFocusRequest? = null
 
     @Volatile
@@ -104,9 +120,9 @@ object ElevenLabsVoiceEngine {
     }
 
     /**
-     * Synthesizes [text] using the configured ElevenLabs API key & Voice ID and starts playback.
-     * Returns true if audio playback started successfully, false if unconfigured/error so callers
-     * can fall back cleanly to built-in Android TTS.
+     * Synthesizes [text] using the configured ElevenLabs API key & Voice ID and plays it
+     * synchronously until playback completes or [stopPlayback] is invoked. Returns true if audio
+     * playback started/completed cleanly, false if unconfigured or synthesis failed.
      */
     fun speakBlocking(
         context: Context,
@@ -114,6 +130,7 @@ object ElevenLabsVoiceEngine {
         allowOverMusic: Boolean = true,
         respectDnd: Boolean = false,
         bypassCallGuard: Boolean = false,
+        interruptPrevious: Boolean = false,
         onStart: (() -> Unit)? = null,
         onComplete: (() -> Unit)? = null
     ): Boolean {
@@ -128,31 +145,62 @@ object ElevenLabsVoiceEngine {
             return false
         }
 
-        val voiceId = prefs.elevenLabsVoiceId.trim()
-        val apiKey = prefs.elevenLabsApiKey.trim()
-        val modelId = prefs.elevenLabsModelId.trim().ifBlank { "eleven_multilingual_v2" }
-
-        var mp3File = synthesizeToCacheFile(
-            context = ctx,
-            text = text,
-            apiKey = apiKey,
-            voiceId = voiceId,
-            modelId = modelId
-        )
-        // If selected library/custom voice requires paid plan (HTTP 402), auto-fallback to verified Free preset
-        if (mp3File == null && lastErrorCode == 402 && !voiceId.equals(FREE_FALLBACK_VOICE_ID, ignoreCase = true)) {
-            Log.w(TAG, "Voice $voiceId returned HTTP 402; retrying seamlessly with Free Plan preset Sarah ($FREE_FALLBACK_VOICE_ID)")
-            mp3File = synthesizeToCacheFile(
-                context = ctx,
-                text = text,
-                apiKey = apiKey,
-                voiceId = FREE_FALLBACK_VOICE_ID,
-                modelId = modelId
-            )
+        if (interruptPrevious) {
+            stopPlayback()
         }
-        mp3File ?: return false
 
-        return playAudioFile(ctx, mp3File, onStart, onComplete)
+        activeRequestCount.incrementAndGet()
+        return try {
+            synchronized(speakSerializeLock) {
+                val voiceId = prefs.elevenLabsVoiceId.trim()
+                val apiKey = prefs.elevenLabsApiKey.trim()
+                val modelId = prefs.elevenLabsModelId.trim().ifBlank { "eleven_multilingual_v2" }
+
+                var mp3File = synthesizeWithTransientRetry(
+                    context = ctx,
+                    text = text,
+                    apiKey = apiKey,
+                    voiceId = voiceId,
+                    modelId = modelId
+                )
+                // If selected library/custom voice requires paid plan (HTTP 402), auto-fallback to verified Free preset
+                if (mp3File == null && lastErrorCode == 402 && !voiceId.equals(FREE_FALLBACK_VOICE_ID, ignoreCase = true)) {
+                    Log.w(TAG, "Voice $voiceId returned HTTP 402; retrying seamlessly with Free Plan preset Sarah ($FREE_FALLBACK_VOICE_ID)")
+                    mp3File = synthesizeWithTransientRetry(
+                        context = ctx,
+                        text = text,
+                        apiKey = apiKey,
+                        voiceId = FREE_FALLBACK_VOICE_ID,
+                        modelId = modelId
+                    )
+                }
+                if (mp3File == null) return false
+
+                playAudioFile(ctx, mp3File, onStart, onComplete)
+            }
+        } finally {
+            activeRequestCount.decrementAndGet()
+        }
+    }
+
+    private fun synthesizeWithTransientRetry(
+        context: Context,
+        text: String,
+        apiKey: String,
+        voiceId: String,
+        modelId: String
+    ): File? {
+        val first = synthesizeToCacheFile(context, text, apiKey, voiceId, modelId)
+        if (first != null) return first
+        if (lastErrorCode == 429 || lastErrorCode >= 500 || lastErrorCode == -1) {
+            try {
+                Thread.sleep(380L)
+            } catch (_: InterruptedException) {
+                return null
+            }
+            return synthesizeToCacheFile(context, text, apiKey, voiceId, modelId)
+        }
+        return null
     }
 
     fun synthesizeToCacheFile(
@@ -161,7 +209,7 @@ object ElevenLabsVoiceEngine {
         apiKey: String,
         voiceId: String,
         modelId: String = "eleven_multilingual_v2"
-    ): File? {
+    ): File? = synchronized(synthesisLock) {
         val payload = JSONObject().apply {
             put("text", text.trim())
             put("model_id", modelId)
@@ -213,8 +261,20 @@ object ElevenLabsVoiceEngine {
         onStart: (() -> Unit)?,
         onComplete: (() -> Unit)?
     ): Boolean {
+        val latch = CountDownLatch(1)
+        var completionFired = false
+        val notifyDone = {
+            if (!completionFired) {
+                completionFired = true
+                runCatching { file.delete() }
+                abandonFocus(context)
+                latch.countDown()
+                onComplete?.invoke()
+            }
+        }
         return try {
             stopPlayback()
+            SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.ELEVENLABS)
             requestTransientFocus(context)
             val player = MediaPlayer().apply {
                 setAudioAttributes(
@@ -229,34 +289,32 @@ object ElevenLabsVoiceEngine {
                     runCatching { mp.release() }
                     synchronized(playerLock) {
                         if (activePlayer === mp) activePlayer = null
+                        if (activeCompletionLatch === latch) activeCompletionLatch = null
                     }
-                    runCatching { file.delete() }
-                    abandonFocus(context)
-                    onComplete?.invoke()
+                    notifyDone()
                 }
                 setOnErrorListener { mp, _, _ ->
                     runCatching { mp.release() }
                     synchronized(playerLock) {
                         if (activePlayer === mp) activePlayer = null
+                        if (activeCompletionLatch === latch) activeCompletionLatch = null
                     }
-                    runCatching { file.delete() }
-                    abandonFocus(context)
-                    onComplete?.invoke()
+                    notifyDone()
                     true
                 }
                 prepare()
             }
             synchronized(playerLock) {
                 activePlayer = player
+                activeCompletionLatch = latch
             }
             onStart?.invoke()
             player.start()
+            latch.await(60_000L, TimeUnit.MILLISECONDS)
             true
         } catch (e: Exception) {
             Log.e(TAG, "MediaPlayer ElevenLabs playback failed: ${e.message}")
-            runCatching { file.delete() }
-            abandonFocus(context)
-            onComplete?.invoke()
+            notifyDone()
             false
         }
     }
@@ -270,6 +328,7 @@ object ElevenLabsVoiceEngine {
     }
 
     fun stopPlayback() {
+        var latchToRelease: CountDownLatch?
         synchronized(playerLock) {
             activePlayer?.let { p ->
                 runCatching {
@@ -278,7 +337,10 @@ object ElevenLabsVoiceEngine {
                 runCatching { p.release() }
             }
             activePlayer = null
+            latchToRelease = activeCompletionLatch
+            activeCompletionLatch = null
         }
+        latchToRelease?.countDown()
     }
 
     private fun cleanupOldCacheFiles(cacheDir: File) {

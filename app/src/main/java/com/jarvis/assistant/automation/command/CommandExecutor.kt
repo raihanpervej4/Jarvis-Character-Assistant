@@ -137,6 +137,11 @@ class CommandExecutor(
                 speakConfirmation = true,
                 delayRestartForLiveTool = false
             ).message
+            is JarvisCommand.ChangePersonality -> com.jarvis.assistant.audio.VoiceSwitcherManager.applyPersonalityCommand(
+                context = com.jarvis.assistant.JarvisApp.instance,
+                personality = command.personality,
+                speakConfirmation = true
+            )
             is JarvisCommand.GoToBackground -> "Going to background."
         }
     }

@@ -2,8 +2,10 @@ package com.jarvis.assistant.companion
 
 import android.content.Context
 import android.util.Log
+import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.data.memory.MemoryDatabase
 import com.jarvis.assistant.data.memory.MemoryEntity
+import com.jarvis.assistant.data.model.GeminiConstants
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -74,6 +76,14 @@ class ProactiveCompanionManager(context: Context) {
         )
     }
 
+    private fun activePersonality(): String {
+        return try {
+            JarvisApp.instance.preferences.personality
+        } catch (_: Exception) {
+            GeminiConstants.PERSONALITY_ASSISTANT
+        }
+    }
+
     fun announceStartupWelcomeIfAppropriate() {
         if (welcomeSpokenInProcess) return
         if (!settings.isAutoSpeakingEnabled || !settings.isWelcomeEnabled) return
@@ -86,7 +96,8 @@ class ProactiveCompanionManager(context: Context) {
             val dialogue = CompanionDialogueEngine.pickWelcomeDialogue(
                 languageSetting = settings.companionLanguage,
                 recentPhrases = settings.getRecentDialogues(),
-                rotationIndex = nextRotation()
+                rotationIndex = nextRotation(),
+                personality = activePersonality()
             )
             speakDialogue("welcome", dialogue)
         }
@@ -96,7 +107,8 @@ class ProactiveCompanionManager(context: Context) {
         val dialogue = CompanionDialogueEngine.pickDailyCheckIn(
             languageSetting = settings.companionLanguage,
             recentPhrases = settings.getRecentDialogues(),
-            rotationIndex = nextRotation()
+            rotationIndex = nextRotation(),
+            personality = activePersonality()
         )
         return speakDialogue("sample", dialogue, bypassQuiet = true) == SpeakResult.QUEUED
     }
@@ -170,7 +182,8 @@ class ProactiveCompanionManager(context: Context) {
             val dialogue = CompanionDialogueEngine.pickMorningGreeting(
                 languageSetting = settings.companionLanguage,
                 recentPhrases = settings.getRecentDialogues(),
-                rotationIndex = nextRotation()
+                rotationIndex = nextRotation(),
+                personality = activePersonality()
             )
             if (speakDialogue("morning_$today", dialogue) == SpeakResult.QUEUED) {
                 settings.lastMorningDate = today
@@ -187,7 +200,8 @@ class ProactiveCompanionManager(context: Context) {
             val dialogue = CompanionDialogueEngine.pickGoodNightGreeting(
                 languageSetting = settings.companionLanguage,
                 recentPhrases = settings.getRecentDialogues(),
-                rotationIndex = nextRotation()
+                rotationIndex = nextRotation(),
+                personality = activePersonality()
             )
             if (speakDialogue("night_$today", dialogue) == SpeakResult.QUEUED) {
                 settings.lastGoodNightDate = today
@@ -204,7 +218,8 @@ class ProactiveCompanionManager(context: Context) {
                 val dialogue = CompanionDialogueEngine.pickDailyCheckIn(
                     languageSetting = settings.companionLanguage,
                     recentPhrases = settings.getRecentDialogues(),
-                    rotationIndex = nextRotation()
+                    rotationIndex = nextRotation(),
+                    personality = activePersonality()
                 )
                 if (speakDialogue("checkin_$nowMs", dialogue) == SpeakResult.QUEUED) {
                     settings.lastCheckInAtMs = nowMs

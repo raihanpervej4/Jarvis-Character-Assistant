@@ -104,6 +104,9 @@ object CommandParser {
         // 3e. Self Voice Switch (Hindi, Bengali, Hinglish, English)
         parseVoiceChangeCommand(clean)?.let { return it }
 
+        // 3e-2. Personality Mode Switch (Angry Mode, Girlfriend Mode, Boyfriend Mode, Jarvis Pro)
+        parsePersonalitySwitchCommand(clean)?.let { return it }
+
         // 3d. Owner Official Social Media Commands (Bengali, Hindi, Hinglish, English)
         val socialPlatform = com.jarvis.assistant.automation.social.OwnerSocialLinks.detectCommandPlatform(clean)
         if (socialPlatform != null) {
@@ -713,6 +716,50 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.ChangeVoice(targetVoice = clean, action = "change"), 0.97f, "CHANGE_VOICE")
         }
         return null
+    }
+
+    private fun parsePersonalitySwitchCommand(clean: String): ParsedCommandResult? {
+        val hasModeIntent = clean.contains("mode") || clean.contains("persona") ||
+            clean.contains("ban jao") || clean.contains("bano") || clean.contains("hou") || clean.contains("হও") || clean.contains("মোড")
+        if (!hasModeIntent) return null
+        val actionVerb = clean.contains("on") || clean.contains("lagao") || clean.contains("enable") ||
+            clean.contains("activate") || clean.contains("switch") || clean.contains("set") ||
+            clean.contains("karo") || clean.contains("koro") || clean.contains("ban") || clean.contains("মোড") ||
+            clean.contains("ऑन") || clean.contains("लगाओ") || clean.contains("चालू")
+        if (!actionVerb) return null
+
+        return when {
+            clean.contains("angry") || clean.contains("gussa") || clean.contains("naraaz") || clean.contains("naraz") ||
+                clean.contains("raag") || clean.contains("রাগী") || clean.contains("রাগ") || clean.contains("गुस्सा") -> {
+                ParsedCommandResult(
+                    JarvisCommand.ChangePersonality(com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF),
+                    0.97f,
+                    "SWITCH_PERSONALITY_ANGRY"
+                )
+            }
+            clean.contains("girlfriend") || clean.contains("gf mode") || clean.contains("pari") || clean.contains("sweet") -> {
+                ParsedCommandResult(
+                    JarvisCommand.ChangePersonality(com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND),
+                    0.96f,
+                    "SWITCH_PERSONALITY_GF"
+                )
+            }
+            clean.contains("boyfriend") || clean.contains("kabir") -> {
+                ParsedCommandResult(
+                    JarvisCommand.ChangePersonality(com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND),
+                    0.96f,
+                    "SWITCH_PERSONALITY_BF"
+                )
+            }
+            clean.contains("jarvis mode") || clean.contains("normal mode") || clean.contains("assistant mode") -> {
+                ParsedCommandResult(
+                    JarvisCommand.ChangePersonality(com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ASSISTANT),
+                    0.95f,
+                    "SWITCH_PERSONALITY_DEFAULT"
+                )
+            }
+            else -> null
+        }
     }
 
     private fun parseNumericLevel(token: String): Int? {

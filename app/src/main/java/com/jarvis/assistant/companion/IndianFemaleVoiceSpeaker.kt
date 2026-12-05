@@ -7,6 +7,8 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -14,8 +16,10 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.audio.ElevenLabsVoiceEngine
+import com.jarvis.assistant.audio.SpeechCoordinator
 import com.jarvis.assistant.background.JarvisConversationService
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 
@@ -26,8 +30,10 @@ enum class SpeakResult {
 }
 
 /**
- * Shared sweet, friendly Indian female TTS voice engine used by Proactive Smart Companion
- * and Battery Voice Notifications. Enforces active-call, live-voice-session, DND, and media guards.
+ * Shared single voice output engine used across Proactive Smart Companion, Battery Alerts,
+ * WhatsApp announcements, Notifications, and local fallbacks.
+ * Uses the configured ElevenLabs voice everywhere when enabled, and falls back seamlessly on the
+ * Main Looper to a natural Indian TTS voice with strict mutual exclusion so two voices never overlap.
  */
 object IndianFemaleVoiceSpeaker {
 
@@ -39,7 +45,9 @@ object IndianFemaleVoiceSpeaker {
         val languageCode: String // "hi", "bn", "en"
     )
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val queue = ConcurrentLinkedQueue<QueuedLine>()
+    private val completionCallbacks = ConcurrentHashMap<String, () -> Unit>()
     private val elevenLabsExecutor = Executors.newSingleThreadExecutor()
 
     @Volatile
@@ -48,7 +56,46 @@ object IndianFemaleVoiceSpeaker {
     private var tts: TextToSpeech? = null
     @Volatile
     private var ttsReady = false
+    @Volatile
+    private var isAndroidTtsSpeaking = false
     private var focusRequest: AudioFocusRequest? = null
+
+    init {
+        SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.ANDROID_TTS) {
+            stopAndroidTtsOnly()
+        }
+    }
+
+    fun isSpeaking(): Boolean = isAndroidTtsSpeaking ||
+        runCatching { tts?.isSpeaking == true }.getOrDefault(false) ||
+        ElevenLabsVoiceEngine.isBusy()
+
+    fun stopSpeaking(stopElevenLabs: Boolean = true) {
+        if (stopElevenLabs) {
+            ElevenLabsVoiceEngine.stopPlayback()
+        }
+        stopAndroidTtsOnly()
+    }
+
+    fun stopAndroidTtsOnly() {
+        queue.clear()
+        val callbacks = completionCallbacks.values.toList()
+        completionCallbacks.clear()
+        isAndroidTtsSpeaking = false
+        runOnMain {
+            runCatching { tts?.stop() }
+            abandonFocus(appContext)
+        }
+        callbacks.forEach { runCatching { it.invoke() } }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
 
     fun speak(
         context: Context,
@@ -57,22 +104,39 @@ object IndianFemaleVoiceSpeaker {
         languageCode: String = "hi",
         allowOverMusic: Boolean = false,
         respectDnd: Boolean = true,
-        bypassBusyGuard: Boolean = false
+        bypassBusyGuard: Boolean = false,
+        skipElevenLabs: Boolean = false,
+        onComplete: (() -> Unit)? = null
     ): SpeakResult {
         val ctx = context.applicationContext
         appContext = ctx
-        if (text.isBlank()) return SpeakResult.SKIPPED_CALL_OR_ACTIVE
+        if (text.isBlank()) {
+            onComplete?.invoke()
+            return SpeakResult.SKIPPED_CALL_OR_ACTIVE
+        }
 
         if (!bypassBusyGuard && isBusyWithCallOrImportantActivity(ctx, allowOverMusic = allowOverMusic)) {
             Log.i(TAG, "Skipped speaking [$utteranceId]: phone call or important activity active.")
+            onComplete?.invoke()
             return SpeakResult.SKIPPED_CALL_OR_ACTIVE
         }
         if (respectDnd && isDoNotDisturbActive(ctx)) {
             Log.i(TAG, "Skipped speaking [$utteranceId]: Android Do Not Disturb active.")
+            onComplete?.invoke()
             return SpeakResult.SKIPPED_DND
         }
 
-        val elevenLabsActive = try { JarvisApp.instance.preferences.isElevenLabsReady() } catch (_: Exception) { false }
+        if (!SpeechCoordinator.shouldSpeak(text, windowMs = 2500L)) {
+            Log.d(TAG, "Skipped duplicate announcement [$utteranceId]")
+            onComplete?.invoke()
+            return SpeakResult.SKIPPED_CALL_OR_ACTIVE
+        }
+
+        val elevenLabsActive = !skipElevenLabs && try {
+            JarvisApp.instance.preferences.isElevenLabsReady()
+        } catch (_: Exception) {
+            false
+        }
         if (elevenLabsActive) {
             elevenLabsExecutor.execute {
                 val played = ElevenLabsVoiceEngine.speakBlocking(
@@ -82,14 +146,17 @@ object IndianFemaleVoiceSpeaker {
                     respectDnd = respectDnd,
                     bypassCallGuard = bypassBusyGuard
                 )
-                if (!played) {
-                    enqueueAndroidTts(ctx, utteranceId, text, languageCode)
+                if (played) {
+                    onComplete?.invoke()
+                } else {
+                    Log.w(TAG, "ElevenLabs failed for [$utteranceId] (${ElevenLabsVoiceEngine.lastErrorMessage}); falling back safely on Main Looper")
+                    enqueueAndroidTts(ctx, utteranceId, text, languageCode, onComplete)
                 }
             }
             return SpeakResult.QUEUED
         }
 
-        enqueueAndroidTts(ctx, utteranceId, text, languageCode)
+        enqueueAndroidTts(ctx, utteranceId, text, languageCode, onComplete)
         return SpeakResult.QUEUED
     }
 
@@ -97,12 +164,18 @@ object IndianFemaleVoiceSpeaker {
         ctx: Context,
         utteranceId: String,
         text: String,
-        languageCode: String
+        languageCode: String,
+        onComplete: (() -> Unit)? = null
     ) {
+        if (onComplete != null) {
+            completionCallbacks[utteranceId] = onComplete
+        }
         queue.offer(QueuedLine(utteranceId, text, languageCode))
-        ensureInitialized(ctx)
-        if (ttsReady) {
-            flushQueue(ctx)
+        runOnMain {
+            ensureInitialized(ctx)
+            if (ttsReady) {
+                flushQueue(ctx)
+            }
         }
     }
 
@@ -163,27 +236,47 @@ object IndianFemaleVoiceSpeaker {
                             .build()
                     )
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
+                        override fun onStart(utteranceId: String?) {
+                            isAndroidTtsSpeaking = true
+                        }
                         override fun onDone(utteranceId: String?) {
-                            val c = appContext
-                            if (queue.isEmpty() || c == null) abandonFocus(c)
-                            else flushQueue(c)
+                            finishUtterance(utteranceId)
                         }
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            val c = appContext
-                            if (queue.isEmpty() || c == null) abandonFocus(c)
-                            else flushQueue(c)
+                            finishUtterance(utteranceId)
+                        }
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            finishUtterance(utteranceId)
                         }
                     })
                     ttsReady = true
-                    appContext?.let { flushQueue(it) }
+                    appContext?.let { ctx -> runOnMain { flushQueue(ctx) } }
                 } else {
                     Log.w(TAG, "TTS init status=$status")
+                    val cbs = completionCallbacks.values.toList()
+                    completionCallbacks.clear()
+                    cbs.forEach { runCatching { it.invoke() } }
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize TTS", e)
+            val cbs = completionCallbacks.values.toList()
+            completionCallbacks.clear()
+            cbs.forEach { runCatching { it.invoke() } }
+        }
+    }
+
+    private fun finishUtterance(utteranceId: String?) {
+        if (!utteranceId.isNullOrBlank()) {
+            completionCallbacks.remove(utteranceId)?.let { runCatching { it.invoke() } }
+        }
+        val c = appContext
+        if (queue.isEmpty() || c == null) {
+            isAndroidTtsSpeaking = false
+            abandonFocus(c)
+        } else {
+            runOnMain { flushQueue(c) }
         }
     }
 
@@ -191,6 +284,7 @@ object IndianFemaleVoiceSpeaker {
     private fun flushQueue(context: Context) {
         val engine = tts ?: return
         if (!ttsReady || queue.isEmpty()) return
+        SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.ANDROID_TTS)
         requestTransientFocus(context)
         while (queue.isNotEmpty()) {
             val line = queue.poll() ?: break
@@ -198,11 +292,15 @@ object IndianFemaleVoiceSpeaker {
             val params = Bundle().apply {
                 putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, line.id)
             }
+            isAndroidTtsSpeaking = true
             val rc = engine.speak(line.text, TextToSpeech.QUEUE_ADD, params, line.id)
             if (rc == TextToSpeech.ERROR) {
                 Log.w(TAG, "TTS speak failed with locale ${line.languageCode}, retrying with Locale.US")
                 engine.language = Locale.US
-                engine.speak(line.text, TextToSpeech.QUEUE_ADD, params, line.id)
+                val retryRc = engine.speak(line.text, TextToSpeech.QUEUE_ADD, params, line.id)
+                if (retryRc == TextToSpeech.ERROR) {
+                    finishUtterance(line.id)
+                }
             }
         }
     }
@@ -229,9 +327,9 @@ object IndianFemaleVoiceSpeaker {
                 }
             }
         }
-        // Sweet, warm, friendly Indian female tone
-        engine.setPitch(1.12f)
-        engine.setSpeechRate(0.96f)
+        // Natural, warm pitch and conversational cadence (avoids tinny/robotic extreme pitch)
+        engine.setPitch(1.03f)
+        engine.setSpeechRate(0.98f)
     }
 
     private fun selectIndianFemaleVoice(engine: TextToSpeech, preferredLang: String): Voice? {
@@ -247,7 +345,13 @@ object IndianFemaleVoiceSpeaker {
                     ((lang == "hi" || lang == "en" || lang == "bn") && country == "IN")
                 if (!relevant) return@mapNotNull null
 
-                var score = if (!v.isNetworkConnectionRequired) 20 else 0
+                var score = when {
+                    v.quality >= Voice.QUALITY_VERY_HIGH -> 35
+                    v.quality >= Voice.QUALITY_HIGH -> 20
+                    else -> 0
+                }
+                // Slight preference for offline/instant voices unless higher neural quality exists
+                if (!v.isNetworkConnectionRequired) score += 10
                 if (lang == preferredLang) score += 60
                 if (country == "IN") score += 25
                 if (name.contains("female") || name.contains("hia") || name.contains("hie") ||
