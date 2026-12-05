@@ -41,7 +41,8 @@ object CommandParser {
 
     fun parse(input: String, isAwaitingConfirmation: Boolean = false, isAwaitingDisambiguation: Boolean = false): ParsedCommandResult {
         val clean = input
-            .replace(Regex("(?i)^(hey jarvis|hi jarvis|hello jarvis|ok jarvis|jarvis|service)[,\\s]*"), "")
+            .replace(Regex("(?i)^(?:hey jarvis|hi jarvis|hello jarvis|ok jarvis|service)[,\\s]*"), "")
+            .replace(Regex("(?i)^jarvis(?=[,\\s]+(?!mode\\b))[,\\s]*"), "")
             .replace(Regex("[.,!?:;\"'\\s]+$"), "")
             .trim()
             .lowercase(Locale.ROOT)
