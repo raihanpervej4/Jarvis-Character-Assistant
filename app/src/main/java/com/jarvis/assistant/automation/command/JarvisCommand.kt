@@ -52,4 +52,7 @@ sealed class JarvisCommand {
         val personality: String
     ) : JarvisCommand()
     object OpenLiveCameraVision : JarvisCommand()
+    data class SingStageSong(
+        val stop: Boolean = false
+    ) : JarvisCommand()
 }

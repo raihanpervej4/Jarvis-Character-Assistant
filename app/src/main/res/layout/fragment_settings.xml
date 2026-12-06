@@ -808,9 +808,9 @@
                     android:layout_height="1dp"
                     android:background="?attr/themeCardBorder" />
 
-                <!-- Row 4: ElevenLabs Custom Voice -->
+                <!-- Row 4: Activation Key & License -->
                 <LinearLayout
-                    android:id="@+id/rowElevenLabsVoice"
+                    android:id="@+id/rowActivationLicense"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
@@ -832,7 +832,7 @@
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_voice"
                             app:tint="?attr/themeAccent"
-                            android:contentDescription="ElevenLabs Voice" />
+                            android:contentDescription="Activation Key" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -845,17 +845,17 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="ElevenLabs Custom Voice"
+                            android:text="Activation Key &amp; License"
                             android:textColor="?attr/themeTextPrimary"
                             android:textSize="15sp"
                             android:fontFamily="sans-serif-medium"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/tvElevenLabsSubtitle"
+                            android:id="@+id/tvActivationLicenseSubtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="OFF • Tap to add ElevenLabs API Key &amp; Voice ID"
+                            android:text="Enter activation key or check talk time"
                             android:textColor="?attr/themeTextMuted"
                             android:textSize="12sp"
                             android:fontFamily="sans-serif"
@@ -863,10 +863,10 @@
                     </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tvElevenLabsBadge"
+                        android:id="@+id/tvActivationLicenseBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="OFF"
+                        android:text="FREE"
                         android:textSize="10.5sp"
                         android:textStyle="bold"
                         android:textColor="?attr/themeAccent"

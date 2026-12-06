@@ -49,7 +49,11 @@ class PersonaActivity : AppCompatActivity() {
 
         binding.etUserName.setText(preferences.userName.ifBlank { "Raihan Official 7" })
 
-        selectVoice(preferences.voice)
+        if (preferences.isStageVoiceSelected) {
+            binding.rbVoiceRichaStage.isChecked = true
+        } else {
+            selectVoice(preferences.voice)
+        }
         updatePersonaPreview()
         binding.scrollPersona.post { binding.scrollPersona.scrollTo(0, 0) }
     }
@@ -116,12 +120,14 @@ class PersonaActivity : AppCompatActivity() {
             else -> "Jarvis Pro"
         }
         val operator = binding.etUserName.text?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: "Raihan Official 7"
-        binding.tvPersonaPreview.text = "$persona · ${getSelectedVoice()}"
+        val voiceLabel = if (binding.rbVoiceRichaStage.isChecked) "Richa (Stage)" else getSelectedVoice()
+        binding.tvPersonaPreview.text = "$persona · $voiceLabel"
         binding.tvPersonaGreeting.text = "Ready to help, $operator."
     }
 
     private fun selectVoice(voiceName: String) {
         when (voiceName.lowercase()) {
+            "richa_stage", "richa" -> binding.rbVoiceRichaStage.isChecked = true
             "aoede" -> binding.rbVoiceAoede.isChecked = true
             "kore" -> binding.rbVoiceKore.isChecked = true
             "fenrir" -> binding.rbVoiceFenrir.isChecked = true
@@ -133,6 +139,7 @@ class PersonaActivity : AppCompatActivity() {
 
     private fun getSelectedVoice(): String {
         return when {
+            binding.rbVoiceRichaStage.isChecked -> "Aoede"
             binding.rbVoiceAoede.isChecked -> "Aoede"
             binding.rbVoiceKore.isChecked -> "Kore"
             binding.rbVoiceFenrir.isChecked -> "Fenrir"
@@ -150,6 +157,7 @@ class PersonaActivity : AppCompatActivity() {
         }
 
         val voice = getSelectedVoice()
+        preferences.isStageVoiceSelected = binding.rbVoiceRichaStage.isChecked
         preferences.voice = voice
         preferences.personality = currentSelectedPersona
         // Selecting a Persona + Voice activates the built-in expressive Gemini voice directly

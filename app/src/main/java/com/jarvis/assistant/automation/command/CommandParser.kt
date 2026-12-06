@@ -95,6 +95,14 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.OpenLiveCameraVision, 0.97f, "OPEN_LIVE_CAMERA")
         }
 
+        // 3d. Real Stage Singing Voice
+        if (clean.matches(Regex("$prefix(?:stop\\s+(?:the\\s+)?(?:song|singing|music)|(?:gana|gaan|song|music)\\s+(?:band|stop|bondho)\\s*(?:karo|kardo|kar\\s+do|koro|kor)?|গান\\s*(?:বন্ধ|থামাও)\\s*(?:করো|কর)?)$"))) {
+            return ParsedCommandResult(JarvisCommand.SingStageSong(stop = true), 0.97f, "STOP_STAGE_SONG")
+        }
+        if (clean.matches(Regex("$prefix(?:sing\\s+(?:a\\s+|me\\s+a\\s+)?song|sing\\s+for\\s+me|sing\\s+something|(?:koi\\s+|ek\\s+|ekta\\s+)?(?:gana|gaan)\\s+(?:sunao|gao|shonao|gaao|bolo)|(?:gana|gaan)\\s+(?:sunao|gao|shonao|gaao)\\s*(?:na|please|toh|to)?|stage\\s+(?:pe|te)\\s+(?:gana|gaan)\\s+(?:sunao|gao|shonao)|(?:apni|tomar)\\s+(?:aawaz|golay)\\s+(?:mein|te)\\s+(?:gana|gaan)\\s+(?:sunao|gao|shonao)|(?:একটা\\s+|কোনো\\s+)?গান\\s*(?:শোনাও|গাও|বলো))$"))) {
+            return ParsedCommandResult(JarvisCommand.SingStageSong(stop = false), 0.97f, "PLAY_STAGE_SONG")
+        }
+
         // 3c. YouTube Fullscreen Toggle (Strict Anchoring)
         if (clean.matches(Regex("$prefix(?:make\\s+it\\s+|go\\s+)?full\\s*screen(?:\\s+mode)?$")) ||
             clean.matches(Regex("$prefix(?:make|go)\\s+full\\s*screen$")) ||

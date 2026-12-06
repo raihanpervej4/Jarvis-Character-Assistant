@@ -178,17 +178,23 @@ class SettingsFragment : Fragment() {
             binding.tvNotificationReaderSubtitle.text = "OFF • Tap to turn on & view history"
         }
 
-        // ElevenLabs Custom Voice status
-        if (preferences.isElevenLabsReady()) {
-            binding.tvElevenLabsBadge.text = "ON"
-            binding.tvElevenLabsBadge.setTextColor(Color.parseColor("#10B981"))
-            binding.tvElevenLabsBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
-            binding.tvElevenLabsSubtitle.text = "Active • Voice: ${preferences.elevenLabsVoiceName.ifBlank { preferences.elevenLabsVoiceId }}"
+        // Activation Key & License status
+        val remainingLabel = com.jarvis.assistant.security.LicenseManager.formatRemainingLabel(preferences)
+        if (preferences.isLifetimeLicenseUnlocked) {
+            binding.tvActivationLicenseBadge.text = "LIFETIME"
+            binding.tvActivationLicenseBadge.setTextColor(Color.parseColor("#10B981"))
+            binding.tvActivationLicenseBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            binding.tvActivationLicenseSubtitle.text = "Unlimited talk time unlocked"
+        } else if (com.jarvis.assistant.security.LicenseManager.hasAvailableTalkTime(preferences)) {
+            binding.tvActivationLicenseBadge.text = remainingLabel
+            binding.tvActivationLicenseBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+            binding.tvActivationLicenseBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvActivationLicenseSubtitle.text = "Remaining talk time: $remainingLabel • Tap to enter key"
         } else {
-            binding.tvElevenLabsBadge.text = "OFF"
-            binding.tvElevenLabsBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
-            binding.tvElevenLabsBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
-            binding.tvElevenLabsSubtitle.text = "OFF • Tap to configure ElevenLabs API Key & Voice"
+            binding.tvActivationLicenseBadge.text = "EXPIRED"
+            binding.tvActivationLicenseBadge.setTextColor(Color.parseColor("#F43F5E"))
+            binding.tvActivationLicenseBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            binding.tvActivationLicenseSubtitle.text = "Talk time ended • Tap to activate license key"
         }
 
         // RGB Screen Edge Light status
@@ -249,8 +255,8 @@ class SettingsFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.notifications.SmartNotificationReaderActivity::class.java))
         }
 
-        binding.rowElevenLabsVoice.setOnClickListener {
-            startActivity(Intent(requireContext(), ElevenLabsSettingsActivity::class.java))
+        binding.rowActivationLicense.setOnClickListener {
+            startActivity(Intent(requireContext(), LicenseActivity::class.java))
         }
 
         // Section 2: System & Intelligence Data

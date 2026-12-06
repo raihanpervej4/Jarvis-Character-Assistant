@@ -44,6 +44,7 @@ class AppPreferences(context: Context) {
         private const val KEY_API_KEY = "key_api_key"
         private const val KEY_MODEL = "key_model"
         private const val KEY_VOICE = "key_voice"
+        private const val KEY_STAGE_VOICE_SELECTED = "key_stage_voice_selected"
         private const val KEY_PERSONALITY = "key_personality"
         private const val KEY_USER_NAME = "key_user_name"
         private const val KEY_MIC_MUTED = "key_mic_muted"
@@ -531,6 +532,10 @@ class AppPreferences(context: Context) {
     var isLifetimeLicenseUnlocked: Boolean
         get() = prefs.getBoolean(KEY_LICENSE_LIFETIME_UNLOCKED, false)
         set(value) = prefs.edit().putBoolean(KEY_LICENSE_LIFETIME_UNLOCKED, value).apply()
+
+    var isStageVoiceSelected: Boolean
+        get() = prefs.getBoolean(KEY_STAGE_VOICE_SELECTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_STAGE_VOICE_SELECTED, value).apply()
 
     fun getUsedLicenseKeys(): Set<String> =
         prefs.getStringSet(KEY_LICENSE_USED_KEYS, emptySet())?.toSet() ?: emptySet()

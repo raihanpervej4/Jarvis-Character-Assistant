@@ -152,6 +152,16 @@ class CommandExecutor(
                 )
                 "Opening Live Camera Vision."
             }
+            is JarvisCommand.SingStageSong -> {
+                val app = com.jarvis.assistant.JarvisApp.instance
+                if (command.stop) {
+                    com.jarvis.assistant.audio.StageSongPlayer.stop()
+                    "Stopped singing."
+                } else {
+                    com.jarvis.assistant.audio.StageSongPlayer.play(app)
+                    ""
+                }
+            }
             is JarvisCommand.GoToBackground -> "Going to background."
         }
     }

@@ -3441,6 +3441,7 @@ class JarvisConversationService : Service() {
         elevenLabsTurnJob = null
         isElevenLabsTurnInProgress = false
         cancelAllActiveTools()
+        com.jarvis.assistant.audio.StageSongPlayer.stop()
         SpeechCoordinator.stopAll()
         SpeechCoordinator.resetDedup()
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()

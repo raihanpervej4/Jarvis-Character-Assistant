@@ -611,6 +611,22 @@
                 android:layout_marginBottom="24dp">
 
                 <RadioButton
+                    android:id="@+id/rbVoiceRichaStage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Richa (Real Stage Singing &amp; Warm Female Voice)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle" />
+
+                <RadioButton
                     android:id="@+id/rbVoiceAoede"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
