@@ -29,6 +29,7 @@ object StageSongPlayer {
     @Synchronized
     fun play(context: Context, onComplete: (() -> Unit)? = null) {
         stop()
+        SpeechCoordinator.stopAll()
         try {
             val appCtx = context.applicationContext
             val player = MediaPlayer.create(appCtx, R.raw.stage_song_richa) ?: run {

@@ -87,6 +87,7 @@ class PersonaActivity : AppCompatActivity() {
         binding.btnActivatePersona.setOnClickListener {
             saveAndActivate()
         }
+        com.jarvis.assistant.ui.effects.Ui3dEffects.attach3dPressEffect(binding.btnActivatePersona)
     }
 
     private fun selectPersona(personaKey: String, updateVoiceDefault: Boolean) {
@@ -120,7 +121,11 @@ class PersonaActivity : AppCompatActivity() {
             else -> "Jarvis Pro"
         }
         val operator = binding.etUserName.text?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: "Raihan Official 7"
-        val voiceLabel = if (binding.rbVoiceRichaStage.isChecked) "Richa (Stage)" else getSelectedVoice()
+        val voiceLabel = when {
+            binding.rbVoiceRichaStage.isChecked -> "Richa (Stage)"
+            binding.rbVoiceMyra.isChecked -> "Myra (Feeling)"
+            else -> getSelectedVoice()
+        }
         binding.tvPersonaPreview.text = "$persona · $voiceLabel"
         binding.tvPersonaGreeting.text = "Ready to help, $operator."
     }
@@ -128,6 +133,7 @@ class PersonaActivity : AppCompatActivity() {
     private fun selectVoice(voiceName: String) {
         when (voiceName.lowercase()) {
             "richa_stage", "richa" -> binding.rbVoiceRichaStage.isChecked = true
+            "myra", "leda" -> binding.rbVoiceMyra.isChecked = true
             "aoede" -> binding.rbVoiceAoede.isChecked = true
             "kore" -> binding.rbVoiceKore.isChecked = true
             "fenrir" -> binding.rbVoiceFenrir.isChecked = true
@@ -140,6 +146,7 @@ class PersonaActivity : AppCompatActivity() {
     private fun getSelectedVoice(): String {
         return when {
             binding.rbVoiceRichaStage.isChecked -> "Aoede"
+            binding.rbVoiceMyra.isChecked -> "Leda"
             binding.rbVoiceAoede.isChecked -> "Aoede"
             binding.rbVoiceKore.isChecked -> "Kore"
             binding.rbVoiceFenrir.isChecked -> "Fenrir"

@@ -19,7 +19,7 @@ object GeminiConstants {
         MODEL_3_1_FLASH_AGENT
     )
 
-    const val DEFAULT_LANGUAGE = "Auto"
+    const val DEFAULT_LANGUAGE = "Hindi"
 
     val SUPPORTED_LANGUAGES = listOf(
         "Auto",

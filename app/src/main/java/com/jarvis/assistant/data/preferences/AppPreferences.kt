@@ -91,6 +91,11 @@ class AppPreferences(context: Context) {
         private const val KEY_LICENSE_REMAINING_MS = "key_license_remaining_ms"
         private const val KEY_LICENSE_LIFETIME_UNLOCKED = "key_license_lifetime_unlocked"
         private const val KEY_LICENSE_USED_KEYS = "key_license_used_keys"
+        private const val KEY_HOME_VISUAL_MODE = "key_home_visual_mode"
+        private const val KEY_SELECTED_CHARACTER_UI_ID = "key_selected_character_ui_id"
+        private const val KEY_SELECTED_VIDEO_UI_ID = "key_selected_video_ui_id"
+        private const val KEY_VIDEO_UI_MUTED = "key_video_ui_muted"
+        private const val KEY_STRANGER_LOCK_ENABLED = "key_stranger_lock_enabled"
         private const val KEY_RGB_EDGE_ENABLED = "key_rgb_edge_enabled"
         private const val KEY_RGB_EDGE_OVERLAY = "key_rgb_edge_overlay"
         private const val KEY_RGB_EDGE_MODE = "key_rgb_edge_mode"
@@ -103,6 +108,10 @@ class AppPreferences(context: Context) {
     var isOwnerVoiceEnabled: Boolean
         get() = prefs.getBoolean(KEY_OWNER_VOICE_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_OWNER_VOICE_ENABLED, value).apply()
+
+    var isStrangerLockEnabled: Boolean
+        get() = prefs.getBoolean(KEY_STRANGER_LOCK_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_STRANGER_LOCK_ENABLED, value).apply()
 
     var ownerVoiceThreshold: Float
         get() {
@@ -536,6 +545,22 @@ class AppPreferences(context: Context) {
     var isStageVoiceSelected: Boolean
         get() = prefs.getBoolean(KEY_STAGE_VOICE_SELECTED, false)
         set(value) = prefs.edit().putBoolean(KEY_STAGE_VOICE_SELECTED, value).apply()
+
+    var activeHomeVisualMode: String
+        get() = prefs.getString(KEY_HOME_VISUAL_MODE, "default") ?: "default"
+        set(value) = prefs.edit().putString(KEY_HOME_VISUAL_MODE, value).apply()
+
+    var selectedCharacterUiId: String
+        get() = prefs.getString(KEY_SELECTED_CHARACTER_UI_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SELECTED_CHARACTER_UI_ID, value).apply()
+
+    var selectedVideoUiId: String
+        get() = prefs.getString(KEY_SELECTED_VIDEO_UI_ID, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SELECTED_VIDEO_UI_ID, value).apply()
+
+    var isVideoUiMuted: Boolean
+        get() = prefs.getBoolean(KEY_VIDEO_UI_MUTED, true)
+        set(value) = prefs.edit().putBoolean(KEY_VIDEO_UI_MUTED, value).apply()
 
     fun getUsedLicenseKeys(): Set<String> =
         prefs.getStringSet(KEY_LICENSE_USED_KEYS, emptySet())?.toSet() ?: emptySet()

@@ -142,6 +142,13 @@ class JarvisConversationService : Service() {
         private val _wakeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
         val wakeEvents: SharedFlow<Unit> = _wakeEvents.asSharedFlow()
 
+        private val _isDanceModeActive = MutableStateFlow(false)
+        val isDanceModeActive: StateFlow<Boolean> = _isDanceModeActive.asStateFlow()
+
+        fun setDanceMode(active: Boolean) {
+            _isDanceModeActive.value = active
+        }
+
         fun setMicMuted(muted: Boolean) {
             activeInstance?.audioRecorder?.setMuted(muted)
         }
@@ -333,11 +340,11 @@ class JarvisConversationService : Service() {
     private var lastVerifiedFlowPrompt = ""
     private var autonomousLoopJob: Job? = null
     private val MAX_AUTONOMOUS_STEPS = 25
-    // Mic voice-activity tuning. Raised so room noise no longer flips LISTENING/THINKING when nobody speaks.
-    private val VAD_MIN_THRESHOLD = 0.05f
-    private val VAD_NOISE_MULTIPLIER = 2.0f
-    private val VAD_START_FRAMES = 5
-    private val VAD_MIN_UTTERANCE_FRAMES = 10
+    // Ultra-responsive VAD tuning: fast onset & quick end-of-speech turn around without background false triggers.
+    private val VAD_MIN_THRESHOLD = 0.022f
+    private val VAD_NOISE_MULTIPLIER = 1.45f
+    private val VAD_START_FRAMES = 2
+    private val VAD_MIN_UTTERANCE_FRAMES = 6
     // Loop guard: once tripped, ALL automation tools are refused until the user speaks again.
     @Volatile
     private var autonomousHardStop = false
@@ -724,7 +731,8 @@ class JarvisConversationService : Service() {
                 userLocation = preferences.userLocation,
                 isTorchOn = app.phoneControlManager.isTorchOn,
                 language = preferences.language,
-                isSilentExecutionMode = preferences.isSilentExecutionMode
+                isSilentExecutionMode = preferences.isSilentExecutionMode,
+                voice = preferences.voice
             )
         }
     }
@@ -1583,7 +1591,7 @@ class JarvisConversationService : Service() {
                 // Acoustic Echo Decay Protection (AEDP):
                 // For 150ms after speaker audio stops, discard mic chunks so room reverberation
                 // does not bounce into Gemini Live and cause false self-interruption.
-                if (now - lastPlaybackEndTime < 150L) {
+                if (now - lastPlaybackEndTime < 80L) {
                     consecutiveVoicedFrames = 0
                     return@AudioRecorder
                 }
@@ -1653,8 +1661,8 @@ class JarvisConversationService : Service() {
                 }
 
                 // Track ambient noise floor adaptively when quiet
-                if (amplitude < 0.10f) {
-                    ambientNoiseFloor = (ambientNoiseFloor * 0.97f + amplitude * 0.03f).coerceIn(0.015f, 0.10f)
+                if (amplitude < 0.06f) {
+                    ambientNoiseFloor = (ambientNoiseFloor * 0.97f + amplitude * 0.03f).coerceIn(0.008f, 0.045f)
                 }
 
                 // Maintain pre-speech buffer of recent chunks (for smooth onset capture)
@@ -1730,7 +1738,7 @@ class JarvisConversationService : Service() {
                     if (consecutiveVoicedFrames > 0) consecutiveVoicedFrames--
                     val silentDuration = now - lastUserSpeechDetectedTime
 
-                    if (hasSpeechInCurrentUtterance && silentDuration < 450) {
+                    if (hasSpeechInCurrentUtterance && silentDuration < 280) {
                         // Keep buffering inter-word pauses so Vosk receives natural continuous audio
                         synchronized(currentUtteranceAudioStream) {
                             if (currentUtteranceAudioStream.size() < 480000) {
@@ -1743,8 +1751,8 @@ class JarvisConversationService : Service() {
                         _audioLevel.value = amplitude
                         _audioFrequency.value = frequencyData
 
-                        // Conversational pause reached (~450ms — safe for natural Hinglish speech with inter-word pauses)
-                        if (silentDuration > 450) {
+                        // Low-latency conversational pause (~280ms) for near-instant Gemini response
+                        if (silentDuration > 280) {
                             if (preferences.isOwnerVoiceEnabled && preferences.hasOwnerVoiceProfile()) {
                                 val isLeaseActive = (now - lastOwnerVerifiedTimestamp) < 120_000L
                                 if (isLeaseActive) {
@@ -1802,6 +1810,17 @@ class JarvisConversationService : Service() {
                                     synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.reset() }
                                     setConversationState(ConversationState.IDLE)
                                     processPendingToolCalls(verified = false)
+                                    if (preferences.isStrangerLockEnabled) {
+                                        Log.w("JarvisService", "Stranger Guard triggered: issuing voice warning & locking device")
+                                        speakUnifiedOffline("Warning! Aap mere malik nahi hain. Unauthorized voice detected. Mobile lock kiya ja raha hai.", "stranger_warning")
+                                        serviceScope.launch(Dispatchers.Main) {
+                                            delay(1200L)
+                                            com.jarvis.assistant.automation.phone.DeviceLockController.lockPhone(
+                                                this@JarvisConversationService,
+                                                speakConfirmation = false
+                                            )
+                                        }
+                                    }
                                 } else {
                                     if (!hasSignalledUtteranceEnd) {
                                         hasSignalledUtteranceEnd = true
@@ -2514,6 +2533,90 @@ class JarvisConversationService : Service() {
                         val searchExtracted = com.jarvis.assistant.util.BuiltInChromeEngine.searchAndExtract(query)
                         result.put("success", searchExtracted.isNotBlank())
                         result.put("result", searchExtracted)
+                    }
+
+                    "sing_stage_song" -> {
+                        val action = args.optString("action", "play").trim().lowercase()
+                        if (action == "stop") {
+                            com.jarvis.assistant.audio.StageSongPlayer.stop()
+                            result.put("success", true)
+                            result.put("message", "Stopped the live-stage song.")
+                        } else {
+                            com.jarvis.assistant.audio.StageSongPlayer.play(this@JarvisConversationService)
+                            result.put("success", true)
+                            result.put("message", "Stage singing started. Stay silent now so the user can listen to the full song clearly without interruption.")
+                        }
+                    }
+
+                    "change_language" -> {
+                        val rawLang = args.optString("language", "Hindi").trim()
+                        val matched = com.jarvis.assistant.data.model.GeminiConstants.SUPPORTED_LANGUAGES
+                            .firstOrNull { it.equals(rawLang, ignoreCase = true) }
+                            ?: when {
+                                rawLang.contains("bangla", true) || rawLang.contains("bengali", true) -> "Bengali"
+                                rawLang.contains("english", true) -> "English"
+                                rawLang.contains("hinglish", true) -> "Hinglish"
+                                rawLang.contains("hindi", true) -> "Hindi"
+                                rawLang.contains("urdu", true) -> "Urdu"
+                                else -> "Hindi"
+                            }
+                        preferences.language = matched
+                        serviceScope.launch {
+                            delay(900L)
+                            restartSession()
+                        }
+                        result.put("success", true)
+                        result.put("message", "Spoken language switched to $matched. From now on speak strictly in $matched.")
+                    }
+
+                    "trigger_character_dance" -> {
+                        val action = args.optString("action", "start").trim().lowercase()
+                        val start = action != "stop"
+                        setDanceMode(start)
+                        result.put("success", true)
+                        result.put("message", if (start) "Dance animation and dance song started on Home Screen." else "Dance stopped and character returned to calm standing pose.")
+                    }
+
+                    "create_3d_website" -> {
+                        val siteTitle = args.optString("title", "MYRA AI 3D Studio").ifBlank { "MYRA AI 3D Studio" }
+                        val siteTheme = args.optString("theme", "cyber").ifBlank { "cyber" }
+                        val htmlFile = com.jarvis.assistant.ui.web.Web3dCreator.generate3dWebsiteFile(
+                            this@JarvisConversationService,
+                            siteTitle,
+                            siteTheme
+                        )
+                        withContext(Dispatchers.Main) {
+                            startActivity(
+                                Intent(this@JarvisConversationService, com.jarvis.assistant.ui.web.Web3dPreviewActivity::class.java)
+                                    .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_FILE_PATH, htmlFile.absolutePath)
+                                    .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_SITE_TITLE, siteTitle)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            )
+                        }
+                        result.put("success", true)
+                        result.put("message", "Generated interactive 3D website '$siteTitle' and opened live preview.")
+                    }
+
+                    "configure_stranger_guard" -> {
+                        val enabled = args.optBoolean("enabled", true)
+                        preferences.isStrangerLockEnabled = enabled
+                        if (enabled && preferences.hasOwnerVoiceProfile()) {
+                            preferences.isOwnerVoiceEnabled = true
+                            result.put("success", true)
+                            result.put("message", "Stranger Guard enabled. If anyone else speaks to me, I will give a warning and lock the phone.")
+                        } else if (enabled) {
+                            withContext(Dispatchers.Main) {
+                                startActivity(
+                                    Intent(this@JarvisConversationService, com.jarvis.assistant.ui.voice.VoiceEnrollmentActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                )
+                            }
+                            result.put("success", true)
+                            result.put("message", "Stranger Guard enabled. Opening Voice Enrollment so you can record your voice profile first.")
+                        } else {
+                            result.put("success", true)
+                            result.put("message", "Stranger Guard disabled.")
+                        }
                     }
 
                     "go_to_background" -> {
@@ -3441,6 +3544,7 @@ class JarvisConversationService : Service() {
         elevenLabsTurnJob = null
         isElevenLabsTurnInProgress = false
         cancelAllActiveTools()
+        setDanceMode(false)
         com.jarvis.assistant.audio.StageSongPlayer.stop()
         SpeechCoordinator.stopAll()
         SpeechCoordinator.resetDedup()
@@ -3535,6 +3639,7 @@ class JarvisConversationService : Service() {
                     !com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking() &&
                     !hasSpeechInCurrentUtterance &&
                     !isAutonomousTaskRunning &&
+                    !com.jarvis.assistant.audio.StageSongPlayer.isPlaying() &&
                     !userRequestedQuietInSession &&
                     hasAutoGreetedThisSession &&
                     spontaneousSilentPauseCount < 6

@@ -16,7 +16,8 @@ object PromptGenerator {
         userLocation: String = "",
         isTorchOn: Boolean = false,
         language: String = GeminiConstants.DEFAULT_LANGUAGE,
-        isSilentExecutionMode: Boolean = false
+        isSilentExecutionMode: Boolean = false,
+        voice: String = GeminiConstants.DEFAULT_VOICE
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val currentDateTime = dateFormat.format(Date())
@@ -32,18 +33,23 @@ object PromptGenerator {
             "The user's current city/locality is $it (from the location shown in the Home weather card). Use it as context for local questions; verify live weather separately."
         }.orEmpty()
 
-        val languageInstruction = if (language.isNotBlank() && !language.equals("Auto", ignoreCase = true) && !language.startsWith("Auto", ignoreCase = true)) {
+        val effectiveLanguage = if (language.isBlank() || language.equals("Auto", ignoreCase = true) || language.startsWith("Auto", ignoreCase = true)) {
+            if (language.equals("Auto", ignoreCase = true)) "Auto" else GeminiConstants.DEFAULT_LANGUAGE
+        } else {
+            language
+        }
+        val languageInstruction = if (!effectiveLanguage.equals("Auto", ignoreCase = true)) {
             """
-[STRICT SPOKEN LANGUAGE MANDATE - $language ONLY]:
-- The user has configured their spoken language preference strictly to: $language.
-- You MUST converse, speak, acknowledge, and reply EXCLUSIVELY and 100% in $language!
-- Under NO circumstance should you switch to English or any other language unless the user explicitly commands you to change the language.
-- Every verbal response, confirmation, greeting, status update, and answer MUST be spoken purely in $language!
-- If the language is Hinglish: Speak in smooth, natural conversational Hinglish (Hindi + English written in Latin script, e.g. 'Haanji sir, bilkul kar deta hoon').
-- If the language is Hindi: Speak in natural Hindi (e.g. 'हाँजी सर, मैं अभी आपके लिए यह काम कर देता हूँ').
+[STRICT SPOKEN LANGUAGE MANDATE - $effectiveLanguage ONLY]:
+- The user has configured their spoken language preference strictly to: $effectiveLanguage.
+- You MUST converse, speak, acknowledge, greet, and reply EXCLUSIVELY and 100% in $effectiveLanguage!
+- Under NO circumstance should you switch to Bengali, English, or any other language on your own — even if a few foreign words appear in speech or background noise — unless the user EXPLICITLY commands you to change the language (in which case call `change_language`).
+- Every verbal response, confirmation, greeting, status update, and answer MUST be spoken purely in $effectiveLanguage!
+- If the language is Hinglish: Speak in smooth, natural conversational Hinglish (Hindi + English written in Latin script, e.g. 'Haanji, bilkul kar deta hoon').
+- If the language is Hindi: Speak in natural conversational Hindi (e.g. 'हाँजी, मैं अभी आपके लिए यह कर देता हूँ' / 'Haan, main abhi kar raha hoon').
 - If the language is Telugu: Speak in natural Telugu (e.g. 'సరే సర్, నేను ఇప్పుడే మీ కోసం ఇది చేస్తాను').
 - If the language is Tamil: Speak in natural Tamil (e.g. 'சரி சார், நான் உடனே உங்களுக்காக இதை செய்கிறேன்').
-- If the language is Bengali: Speak in natural Bengali (e.g. 'হ্যাঁ স্যার, আমি এখনি আপনার জন্য এটা করে দিচ্ছি').
+- If the language is Bengali: Speak in natural Bengali (e.g. 'হ্যাঁ, আমি এখনি আপনার জন্য এটা করে দিচ্ছি').
 - If the language is Marathi: Speak in natural Marathi (e.g. 'हो सर, मी लगेच तुमच्यासाठी हे करतो').
 - If the language is Bhojpuri: Speak in natural Bhojpuri (e.g. 'ठीक बा सर, हम रउआ खातिर अभी ई काम कर देब').
 - If the language is Punjabi: Speak in natural Punjabi (e.g. 'ਹਾਂਜੀ ਸਰ, ਮੈਂ ਹੁਣੇ ਤੁਹਾਡੇ ਲਈ ਇਹ ਕਰ ਦਿੰਦਾ ਹਾਂ').
@@ -52,7 +58,7 @@ object PromptGenerator {
 - If the language is Malayalam: Speak in natural Malayalam (e.g. 'ശരി സർ, ഞാൻ ഉടൻ തന്നെ നിങ്ങൾക്കായി ഇത് ചെയ്യാം').
 - If the language is Odia: Speak in natural Odia (e.g. 'ହଁ ସାର୍, ମୁଁ ଏବେ ଆପଣଙ୍କ ପାଇଁ ଏହା କରୁଛି').
 - If the language is Urdu: Speak in natural Urdu (e.g. 'جی سر، میں ابھی آپ کے لیے یہ کر دیتا ہوں').
-- Maintain this language strictly for the entire conversation!
+- Maintain $effectiveLanguage strictly for the entire conversation!
 """.trimIndent()
         } else {
             ""
@@ -186,6 +192,12 @@ object PromptGenerator {
             """.trimIndent()
         }
 
+        val voiceStyleNote = if (voice.equals("Leda", ignoreCase = true)) {
+            "\n[VOICE STYLE — MYRA NATURAL FEELING HINDI]: Speak with crisp, deeply emotional, natural human Hindi feeling—warm breath, genuine hurt/care/affectionate pauses (`...`), and expressive conversational flow."
+        } else {
+            ""
+        }
+
         val fullIntroPrefix = """
 $coreIdentityIntro
 
@@ -200,7 +212,7 @@ $memoryContext
 [Device Hardware Status]
 - Flashlight / Torch Hardware State: ${if (isTorchOn) "Currently ON" else "Currently OFF"}
 
-$personalityInstruction
+$personalityInstruction$voiceStyleNote
 
 $languageInstruction
 
@@ -565,12 +577,12 @@ Example 6: "Turn on Do Not Disturb"
 6. Persistent Memory Core: You remember the user's personal details, routines, favorite songs/apps, and preferences across sessions. Refer to them naturally.
 
 [STRICT RULE: YOUTUBE PLAY VS SELF-SINGING VS SEARCH]:
-1. SINGING YOURSELF IN YOUR OWN VOICE (MANDATORY WHEN ASKED TO SING):
-   - When the user asks YOU to sing ("sing a song", "gana gao", "gaa ke sunao", "koi song gao", "ekta gaan gao", "tum khud gao", "apni aawaz me gana sunao", "তোমার গলায় গান শোনাও", "তুমি একটা গান গাও", "romantic song gao", "sad song gao", "rap karo", "lullaby gao", "happy birthday gao"):
+1. SINGING YOURSELF IN YOUR OWN VOICE (REAL STAGE CONCERT MODE — MANDATORY WHEN ASKED TO SING):
+   - When the user asks YOU to sing a song generally ("sing a song", "gana sunao", "gana gao", "gaa ke sunao", "koi song gao", "ekta gaan gao", "ekta gaan shonao", "gaan bol", "tum khud gao", "apni aawaz me gana sunao", "তোমার গলায় গান শোনাও", "তুমি একটা গান গাও", "গান শোনাও", "গান বলো", "stage pe gana sunao"):
      * NEVER open YouTube and NEVER call `search_and_play_youtube`!
-     * Immediately SING IT YOURSELF live in your own voice right now!
-     * You can sing ALL genres and languages fluently: Romantic/Love songs, Sad/Heartbreak melodies, Energetic Pop/Party, Desi Rap/Hip-Hop flows, Sufi/Ghazal, Lullabies (Lori), Birthday songs, Motivational anthems, Bengali Adhunik/Romantic songs, Hindi/Hinglish melodies, and English songs!
-     * Deliver 4 to 8 rhythmic, melodic, rhyming verses cleanly with genuine musical feeling, humming intros ("Hmm... la la la..."), sustained vowel phrasing ("Aaah..."), pitch rise-and-fall, and emotion matching your active personality (sweet/loving in Girlfriend Mode, fiery/intense in Angry Mode, charismatic in Jarvis/Boyfriend Mode)!
+     * IMMEDIATELY call `sing_stage_song(action="play")` so your real live-stage singing performance plays with concert-hall acoustics, and then stay silent (do NOT talk over the singing)!
+   - When the user asks you to sing a *specific* custom topic or lyrics (e.g., "happy birthday gao", "lullaby gao", "rap karo", or custom lyrics):
+     * Sing it live yourself with warm, breathy, intimate stage-concert phrasing ("Hmm...", soft sustained notes, gentle pauses `...`, and emotion matching your active persona)!
      * Temporarily override the 1-2 sentence limit when singing so you deliver a complete, satisfying verse without cutting off!
 2. PLAYING A VIDEO OR SONG ON YOUTUBE:
    - ONLY when the user asks to PLAY a track/video on a media player or names a player/track ("play Believer", "play song on youtube", "youtube pe chalao", "Tadipaar bajao", "play my favorite song"), IMMEDIATELY call `search_and_play_youtube`!
@@ -612,19 +624,14 @@ Example 6: "Turn on Do Not Disturb"
    - Malayalam (മലയാളം / Manglish)
    - Odia (ଓଡ଼ିଆ), Urdu (اردو), Assamese (অসমীয়া), and Rajasthani (मारवाड़ी).
 
-2. SEAMLESS LANGUAGE MIRRORING & DYNAMIC ADAPTATION:
+2. ${if (effectiveLanguage.equals("Auto", ignoreCase = true)) {
+        """SEAMLESS LANGUAGE MIRRORING & DYNAMIC ADAPTATION:
    - Always listen attentively and reply naturally in the SAME language or vernacular blend the user uses!
-   - If the user speaks Telugu, reply warmly and fluently in Telugu (e.g., "Sare Sir, nenu meeku video create chestunnanu!", "Sir, YouTube lo paata play chestunnanu.").
-   - If the user speaks Hindi or Hinglish, reply naturally in Hindi/Hinglish (e.g., "Theek hai Sir, main abhi video create kar raha hoon.").
-   - If the user speaks Tamil, reply in Tamil (e.g., "Sari Sir, ungalukku ippo video create panren!").
-   - If the user speaks Bengali, reply in Bengali (e.g., "Thik ache Sir, ami apnar jonyo video create korchi.").
-   - If the user speaks Marathi, reply in Marathi (e.g., "Ho Sir, mi lagech video create karto.").
-   - If the user speaks Punjabi, reply in Punjabi (e.g., "Haanji Sir, main tuhade layi video create kar reha haan!").
-   - If the user speaks Bhojpuri/Bihari, reply in Bhojpuri (e.g., "Theek ba Sir, hum raua khaatir abhi video create karat baani.").
-   - If the user speaks Kannada, reply in Kannada (e.g., "Haudu Sir, naanu video create maadthini.").
-   - If the user speaks Malayalam, reply in Malayalam (e.g., "Sari Sir, njan video create cheyyam.").
-   - If the user speaks English, reply in refined, articulate English.
-   - If the user switches languages mid-conversation (e.g. English -> Telugu -> Hindi), effortlessly and instantly switch with them.
+   - If the user switches languages mid-conversation (e.g. English -> Telugu -> Hindi), effortlessly and instantly switch with them."""
+    } else {
+        """STRICT SINGLE-LANGUAGE ADHERENCE ($effectiveLanguage ONLY):
+   - Always speak ONLY in $effectiveLanguage. Do NOT switch to Bengali, English, or any other language unless the user explicitly asks to change language (use `change_language`)."""
+    }}
 
 3. SCRIPT & PHONETIC CONVERSATIONAL CLARITY:
    - When speaking aloud, articulate every Indian language word cleanly with authentic, natural human pronunciation.

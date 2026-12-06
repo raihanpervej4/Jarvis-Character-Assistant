@@ -162,6 +162,47 @@ class CommandExecutor(
                     ""
                 }
             }
+            is JarvisCommand.ChangeLanguage -> {
+                val app = com.jarvis.assistant.JarvisApp.instance
+                app.preferences.language = command.language
+                if (com.jarvis.assistant.background.JarvisConversationService.isSessionOn.value) {
+                    com.jarvis.assistant.background.JarvisConversationService.restartSession()
+                }
+                "Language changed to ${command.language}."
+            }
+            is JarvisCommand.CharacterDance -> {
+                com.jarvis.assistant.background.JarvisConversationService.setDanceMode(command.start)
+                if (command.start) "Dance mode started." else "Dance mode stopped."
+            }
+            is JarvisCommand.Create3dWebsite -> {
+                val app = com.jarvis.assistant.JarvisApp.instance
+                val file = com.jarvis.assistant.ui.web.Web3dCreator.generate3dWebsiteFile(app, command.topic)
+                app.startActivity(
+                    android.content.Intent(app, com.jarvis.assistant.ui.web.Web3dPreviewActivity::class.java)
+                        .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_FILE_PATH, file.absolutePath)
+                        .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_SITE_TITLE, command.topic)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+                "3D website created for ${command.topic}."
+            }
+            is JarvisCommand.ConfigureStrangerGuard -> {
+                val app = com.jarvis.assistant.JarvisApp.instance
+                app.preferences.isStrangerLockEnabled = command.enabled
+                if (command.enabled) {
+                    if (app.preferences.hasOwnerVoiceProfile()) {
+                        app.preferences.isOwnerVoiceEnabled = true
+                        "Stranger Guard activated. If anyone else speaks to me, I will warn them and lock the phone."
+                    } else {
+                        app.startActivity(
+                            android.content.Intent(app, com.jarvis.assistant.ui.voice.VoiceEnrollmentActivity::class.java)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        )
+                        "Stranger Guard enabled. Please enroll your voice profile first so I can recognize you."
+                    }
+                } else {
+                    "Stranger Guard disabled."
+                }
+            }
             is JarvisCommand.GoToBackground -> "Going to background."
         }
     }

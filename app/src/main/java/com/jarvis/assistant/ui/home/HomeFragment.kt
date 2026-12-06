@@ -31,6 +31,7 @@ import com.jarvis.assistant.data.model.GeminiConstants
 import com.jarvis.assistant.databinding.FragmentHomeBinding
 import com.jarvis.assistant.security.LicenseManager
 import com.jarvis.assistant.ui.avatar.AvatarCharacterView.AvatarState
+import com.jarvis.assistant.ui.effects.Ui3dEffects
 import com.jarvis.assistant.ui.memory.MemoryActivity
 import com.jarvis.assistant.ui.permission.PermissionActivity
 import com.jarvis.assistant.ui.settings.ApiConnectionActivity
@@ -85,6 +86,14 @@ class HomeFragment : Fragment() {
             (activity as? MainActivity)?.handleMicOrOrbClick()
         }
         binding.avatarCharacterView.setOnLongClickListener {
+            (activity as? MainActivity)?.handleHoldMicOrOrb()
+            true
+        }
+        binding.characterUiStageView.setOnClickListener {
+            binding.characterUiStageView.triggerSpecialAbility()
+            (activity as? MainActivity)?.handleMicOrOrbClick()
+        }
+        binding.characterUiStageView.setOnLongClickListener {
             (activity as? MainActivity)?.handleHoldMicOrOrb()
             true
         }
@@ -144,6 +153,27 @@ class HomeFragment : Fragment() {
         }
 
         observeViewModel()
+        applySavedHomeVisualUi()
+
+        Ui3dEffects.attach3dPressEffect(
+            binding.btnTopMenu,
+            binding.btnTopSettings,
+            binding.cardHeyJarvis,
+            binding.btnDockChat,
+            binding.btnDockShare,
+            binding.btnDockMute,
+            binding.btnDockStart,
+            binding.btnDockMic
+        )
+        Ui3dEffects.animate3dEntrance(
+            binding.cardHeyJarvis,
+            binding.btnDockChat,
+            binding.btnDockShare,
+            binding.btnDockMute,
+            binding.btnDockStart,
+            binding.btnDockMic
+        )
+        Ui3dEffects.start3dFloat(binding.cardHeyJarvis)
     }
 
     private fun showQuickMenuDialog() {
@@ -243,6 +273,15 @@ class HomeFragment : Fragment() {
                     }
                 }
 
+                // Dance mode synchronization for Dance-enabled UI Videos
+                launch {
+                    JarvisConversationService.isDanceModeActive.collect {
+                        if (_binding != null && !isHidden) {
+                            applySavedHomeVisualUi()
+                        }
+                    }
+                }
+
                 // Real-time Audio Spectral & Lip Sync feed
                 launch {
                     viewModel.audioFrequency.collect { freq ->
@@ -252,6 +291,10 @@ class HomeFragment : Fragment() {
                             bass = freq.bass,
                             mid = freq.mid,
                             high = freq.high
+                        )
+                        binding.characterUiStageView.setAudioData(
+                            amp = freq.amplitude,
+                            bass = freq.bass
                         )
                         val waveLevel = if (currentActiveState == ConversationState.SPEAKING ||
                             currentActiveState == ConversationState.LISTENING
@@ -283,7 +326,7 @@ class HomeFragment : Fragment() {
                     }.collect { bubble ->
                         when {
                             bubble.assistantText.isNotBlank() -> {
-                                binding.tvBubbleTitle.text = "Hey Jarvis"
+                                binding.tvBubbleTitle.text = "Hey Myra"
                                 binding.tvBubbleSubtitle.text = bubble.assistantText
                             }
                             bubble.userText.isNotBlank() -> {
@@ -291,23 +334,23 @@ class HomeFragment : Fragment() {
                                 binding.tvBubbleSubtitle.text = bubble.userText
                             }
                             !bubble.isOn -> {
-                                binding.tvBubbleTitle.text = "Hey Jarvis"
+                                binding.tvBubbleTitle.text = "Hey Myra"
                                 binding.tvBubbleSubtitle.text = "How can I help you?"
                             }
                             bubble.state == ConversationState.LISTENING -> {
-                                binding.tvBubbleTitle.text = "Hey Jarvis"
+                                binding.tvBubbleTitle.text = "Hey Myra"
                                 binding.tvBubbleSubtitle.text = "Listening to you..."
                             }
                             bubble.state == ConversationState.THINKING -> {
-                                binding.tvBubbleTitle.text = "Hey Jarvis"
+                                binding.tvBubbleTitle.text = "Hey Myra"
                                 binding.tvBubbleSubtitle.text = "Thinking..."
                             }
                             bubble.state == ConversationState.SPEAKING -> {
-                                binding.tvBubbleTitle.text = "Hey Jarvis"
+                                binding.tvBubbleTitle.text = "Hey Myra"
                                 binding.tvBubbleSubtitle.text = "Speaking..."
                             }
                             else -> {
-                                binding.tvBubbleTitle.text = "Hey Jarvis"
+                                binding.tvBubbleTitle.text = "Hey Myra"
                                 binding.tvBubbleSubtitle.text = "How can I help you?"
                             }
                         }
@@ -430,47 +473,112 @@ class HomeFragment : Fragment() {
         when {
             !status.isOn -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.IDLE)
+                binding.characterUiStageView.setState(AvatarState.IDLE)
                 binding.audioWaveView.setState(false, 0f)
                 binding.tvSubtitle.text = "Your AI Assistant"
                 binding.tvSubtitle.setTextColor(Color.parseColor("#6B6D7A"))
             }
             status.isMuted -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.IDLE)
+                binding.characterUiStageView.setState(AvatarState.IDLE)
                 binding.audioWaveView.setState(false, 0f)
                 binding.tvSubtitle.text = "Microphone Muted"
                 binding.tvSubtitle.setTextColor(Color.parseColor("#EF4444"))
             }
             status.isStandby -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.IDLE)
+                binding.characterUiStageView.setState(AvatarState.IDLE)
                 binding.audioWaveView.setState(false, 0f)
                 binding.tvSubtitle.text = "Standby • Say 'Hey Jarvis'"
                 binding.tvSubtitle.setTextColor(Color.parseColor("#5B3DF5"))
             }
             status.state == ConversationState.LISTENING -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.LISTENING)
+                binding.characterUiStageView.setState(AvatarState.LISTENING)
                 binding.audioWaveView.setState(true, 0.35f)
                 binding.tvSubtitle.text = "Listening..."
                 binding.tvSubtitle.setTextColor(Color.parseColor("#10B981"))
             }
             status.state == ConversationState.SPEAKING -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.SPEAKING)
+                binding.characterUiStageView.setState(AvatarState.SPEAKING)
                 binding.audioWaveView.setState(true, 0.7f)
                 binding.tvSubtitle.text = "Speaking..."
                 binding.tvSubtitle.setTextColor(Color.parseColor("#5B3DF5"))
             }
             status.state == ConversationState.THINKING -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.THINKING)
+                binding.characterUiStageView.setState(AvatarState.THINKING)
                 binding.audioWaveView.setState(true, 0.25f)
                 binding.tvSubtitle.text = "Thinking..."
                 binding.tvSubtitle.setTextColor(Color.parseColor("#F59E0B"))
             }
             else -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.IDLE)
+                binding.characterUiStageView.setState(AvatarState.IDLE)
                 binding.audioWaveView.setState(false, 0f)
                 binding.tvSubtitle.text = "Ready"
                 binding.tvSubtitle.setTextColor(Color.parseColor("#10B981"))
             }
         }
+    }
+
+    private fun applySavedHomeVisualUi() {
+        if (_binding == null) return
+        val ctx = context ?: return
+        val mode = preferences.activeHomeVisualMode
+        when (mode) {
+            com.jarvis.assistant.ui.design.HomeVisualMode.VIDEO -> {
+                val videoItem = com.jarvis.assistant.ui.design.UiDesignRegistry.findVideoById(
+                    ctx,
+                    preferences.selectedVideoUiId
+                )
+                if (videoItem != null) {
+                    binding.avatarCharacterView.setPaused(true)
+                    binding.avatarCharacterView.visibility = View.GONE
+                    binding.characterUiStageView.pauseAnimation()
+                    binding.characterUiStageView.visibility = View.GONE
+
+                    binding.videoUiBackgroundView.visibility = View.VISIBLE
+                    binding.videoUiScrim.visibility = View.VISIBLE
+                    val isDancingNow = JarvisConversationService.isDanceModeActive.value
+                    val standStill = videoItem.danceModeSupport && !isDancingNow
+                    val muted = if (videoItem.danceModeSupport) !isDancingNow else preferences.isVideoUiMuted
+                    binding.videoUiBackgroundView.playVideoAsset(
+                        assetPath = videoItem.videoAsset,
+                        isMuted = muted,
+                        pausedStillPose = standStill
+                    )
+                    return
+                }
+            }
+            com.jarvis.assistant.ui.design.HomeVisualMode.CHARACTER -> {
+                val charItem = com.jarvis.assistant.ui.design.UiDesignRegistry.findCharacterById(
+                    ctx,
+                    preferences.selectedCharacterUiId
+                )
+                if (charItem != null) {
+                    binding.videoUiBackgroundView.pausePlayback()
+                    binding.videoUiBackgroundView.visibility = View.GONE
+                    binding.videoUiScrim.visibility = View.GONE
+                    binding.avatarCharacterView.setPaused(true)
+                    binding.avatarCharacterView.visibility = View.GONE
+
+                    binding.characterUiStageView.visibility = View.VISIBLE
+                    binding.characterUiStageView.loadCharacter(charItem)
+                    binding.characterUiStageView.resumeAnimation()
+                    return
+                }
+            }
+        }
+        // Default Jarvis animated character
+        binding.videoUiBackgroundView.pausePlayback()
+        binding.videoUiBackgroundView.visibility = View.GONE
+        binding.videoUiScrim.visibility = View.GONE
+        binding.characterUiStageView.pauseAnimation()
+        binding.characterUiStageView.visibility = View.GONE
+        binding.avatarCharacterView.visibility = View.VISIBLE
+        binding.avatarCharacterView.setPaused(false)
     }
 
     fun setOrbTheme(themeKey: String, customHex: String?) {
@@ -480,7 +588,7 @@ class HomeFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (_binding != null && !isHidden) {
-            binding.avatarCharacterView.setPaused(false)
+            applySavedHomeVisualUi()
             renderTaskFallback(AgentTaskEngine.taskState.value)
         }
     }
@@ -489,6 +597,8 @@ class HomeFragment : Fragment() {
         super.onPause()
         if (_binding != null) {
             binding.avatarCharacterView.setPaused(true)
+            binding.characterUiStageView.pauseAnimation()
+            binding.videoUiBackgroundView.pausePlayback()
         }
     }
 
@@ -497,9 +607,11 @@ class HomeFragment : Fragment() {
         if (_binding == null) return
         if (!hidden) {
             binding.root.visibility = View.VISIBLE
-            binding.avatarCharacterView.setPaused(false)
+            applySavedHomeVisualUi()
         } else {
             binding.avatarCharacterView.setPaused(true)
+            binding.characterUiStageView.pauseAnimation()
+            binding.videoUiBackgroundView.pausePlayback()
             binding.root.visibility = View.GONE
         }
     }
@@ -620,6 +732,10 @@ class HomeFragment : Fragment() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroyView() {
+        if (_binding != null) {
+            binding.videoUiBackgroundView.releasePlayer()
+            binding.characterUiStageView.pauseAnimation()
+        }
         super.onDestroyView()
         _binding = null
     }

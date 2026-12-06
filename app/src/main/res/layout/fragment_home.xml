@@ -9,6 +9,28 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
+    <!-- Fullscreen Video UI Layer (behind controls when VIDEO UI is applied) -->
+    <com.jarvis.assistant.ui.design.VideoUiBackgroundView
+        android:id="@+id/videoUiBackgroundView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <View
+        android:id="@+id/videoUiScrim"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#26070B18"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
     <!-- Top Header Bar matching reference UI -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/topBar"
@@ -55,7 +77,7 @@
                 android:id="@+id/tvBrandTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="I AM JARVIS"
+                android:text="I AM MYRA"
                 android:textColor="#14141C"
                 android:textSize="22sp"
                 android:textStyle="bold"
@@ -146,6 +168,12 @@
             android:id="@+id/avatarCharacterView"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
+
+        <com.jarvis.assistant.ui.design.CharacterUiStageView
+            android:id="@+id/characterUiStageView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- Right-Aligned Floating "Hey Jarvis" Frosted Glass Card (strictly above mic & character boots) -->
@@ -190,7 +218,7 @@
                 android:id="@+id/tvBubbleTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hey Jarvis"
+                android:text="Hey Myra"
                 android:textColor="#16161D"
                 android:textSize="14sp"
                 android:textStyle="bold"

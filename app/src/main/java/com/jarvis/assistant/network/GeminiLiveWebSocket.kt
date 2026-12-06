@@ -297,7 +297,7 @@ class GeminiLiveWebSocket(
                         // 2c. set_whatsapp_automation
                         put(JSONObject().apply {
                             put("name", "set_whatsapp_automation")
-                            put("description", "Turns JARVIS WhatsApp Auto-Reply Automation ON or OFF when the user asks via voice (e.g. 'turn on WhatsApp auto reply', 'enable WhatsApp automation', 'turn off WhatsApp auto reply').")
+                            put("description", "Turns JARVIS WhatsApp Auto-Reply & Mobile Handling ON or OFF when the user asks via voice (e.g. 'Jarvis ab mera mobile sambhalo', 'mera mobile sambhalo', 'handle my phone', 'turn on WhatsApp auto reply', 'turn off WhatsApp auto reply', 'mobile sambhalna band karo').")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
@@ -593,6 +593,90 @@ class GeminiLiveWebSocket(
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject())
+                            })
+                        })
+
+                        // 14b. sing_stage_song
+                        put(JSONObject().apply {
+                            put("name", "sing_stage_song")
+                            put("description", "Plays or stops your real live-stage singing performance in Richa's melodic concert voice with stage hall reverb. ALWAYS call this tool with action='play' whenever the user asks you to sing a song ('sing a song', 'gana sunao', 'gana gao', 'ekta gaan shonao', 'gaan gao', 'গান শোনাও', 'গান গাও', 'গান বলো', 'apni aawaz me gana sunao', 'stage pe gana sunao'), and stay silent so the user can enjoy the singing. Call action='stop' if they ask to stop singing.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "'play' to start the live-stage singing performance, or 'stop' to stop it.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
+                            })
+                        })
+
+                        // 14c. change_language
+                        put(JSONObject().apply {
+                            put("name", "change_language")
+                            put("description", "Changes the assistant's spoken language ONLY when the user explicitly asks to change language (e.g. 'language change karo Bengali', 'Bangla me bolo', 'speak in English', 'Hindi me baat karo'). Supported values: Hindi, Hinglish, Bengali, English, Urdu, Telugu, Tamil, Marathi, Punjabi, Bhojpuri, Gujarati, Kannada, Malayalam, Odia, Auto.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("language", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Target language name, e.g., 'Hindi', 'Bengali', 'English'.")
+                                    })
+                                })
+                                put("required", JSONArray().put("language"))
+                            })
+                        })
+
+                        // 14d. trigger_character_dance
+                        put(JSONObject().apply {
+                            put("name", "trigger_character_dance")
+                            put("description", "Starts or stops the character's dance animation with music on the Home Screen ONLY when the user explicitly asks to dance ('dance karo', 'nach karo', 'dance koro', 'dance band karo', 'stop dancing').")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "'start' to dance and play the dance song, or 'stop' to return to calm standing pose.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
+                            })
+                        })
+
+                        // 14e. create_3d_website
+                        put(JSONObject().apply {
+                            put("name", "create_3d_website")
+                            put("description", "Generates an interactive 3D website using Three.js from the user's voice command and opens it immediately (e.g. '3D website banao', 'create 3D website for gaming', 'ekta 3D website baniye dao').")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("title", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Title or topic of the 3D website requested by the user.")
+                                    })
+                                    put("theme", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional color theme: cyber, flame, gold, emerald.")
+                                    })
+                                })
+                                put("required", JSONArray().put("title"))
+                            })
+                        })
+
+                        // 14f. configure_stranger_guard
+                        put(JSONObject().apply {
+                            put("name", "configure_stranger_guard")
+                            put("description", "Enables or disables Stranger Voice Auto-Lock security ('amar chara keu kotha bolle warning diye lock kore dibe', 'mere bina koi baat kare toh lock kar dena', 'enable stranger guard').")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("enabled", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "true to warn and lock phone on unknown speaker, false to disable.")
+                                    })
+                                })
+                                put("required", JSONArray().put("enabled"))
                             })
                         })
 

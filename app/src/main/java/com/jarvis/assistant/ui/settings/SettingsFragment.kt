@@ -210,6 +210,27 @@ class SettingsFragment : Fragment() {
             binding.tvRgbEdgeBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
             binding.tvRgbEdgeSubtitle.text = "OFF • Tap to enable RGB edge border glow"
         }
+
+        // UI Design Studio status
+        val uiMode = preferences.activeHomeVisualMode
+        binding.tvUiDesignSubtitle.text = "Customize Your Assistant Experience"
+        when (uiMode) {
+            com.jarvis.assistant.ui.design.HomeVisualMode.VIDEO -> {
+                binding.tvUiDesignBadge.text = "VIDEO"
+                binding.tvUiDesignBadge.setTextColor(Color.parseColor("#10B981"))
+                binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            }
+            com.jarvis.assistant.ui.design.HomeVisualMode.CHARACTER -> {
+                binding.tvUiDesignBadge.text = "CHARACTER"
+                binding.tvUiDesignBadge.setTextColor(Color.parseColor("#10B981"))
+                binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
+            }
+            else -> {
+                binding.tvUiDesignBadge.text = "DEFAULT"
+                binding.tvUiDesignBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
+                binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
+            }
+        }
     }
 
     private fun setupClickListeners() {
@@ -278,6 +299,10 @@ class SettingsFragment : Fragment() {
 
         binding.rowRgbEdgeLight.setOnClickListener {
             startActivity(Intent(requireContext(), RgbEdgeLightActivity::class.java))
+        }
+
+        binding.rowUiDesign.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.design.UiDesignStudioActivity::class.java))
         }
 
         binding.rowApplications.setOnClickListener {

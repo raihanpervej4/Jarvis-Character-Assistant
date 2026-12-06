@@ -94,6 +94,16 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".ui.design.UiDesignStudioActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".ui.web.Web3dPreviewActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.permission.PermissionActivity"
             android:exported="false"
             android:screenOrientation="portrait"

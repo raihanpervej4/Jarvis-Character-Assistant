@@ -84,6 +84,8 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
 
         binding.switchOwnerOnly.isChecked = isEnabled
         binding.switchOwnerOnly.isEnabled = hasProfile
+        binding.switchStrangerLock.isChecked = preferences.isStrangerLockEnabled
+        binding.switchStrangerLock.isEnabled = hasProfile
 
         if (hasProfile) {
             binding.tvEnrollmentStatus.text = if (isEnabled) "OWNER VOICE: ACTIVE" else "OWNER VOICE: PAUSED"
@@ -140,6 +142,16 @@ class VoiceEnrollmentActivity : AppCompatActivity() {
         binding.switchOwnerOnly.setOnCheckedChangeListener { _, isChecked ->
             preferences.isOwnerVoiceEnabled = isChecked
             setupUI()
+        }
+
+        binding.switchStrangerLock.setOnCheckedChangeListener { _, isChecked ->
+            preferences.isStrangerLockEnabled = isChecked
+            val msg = if (isChecked) {
+                "Stranger Guard ON: Unknown voice will get warning & lock phone."
+            } else {
+                "Stranger Guard OFF"
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
         binding.btnRecordSample.setOnClickListener {

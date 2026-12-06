@@ -103,6 +103,31 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.SingStageSong(stop = false), 0.97f, "PLAY_STAGE_SONG")
         }
 
+        // 3e. Explicit Spoken Language Switch
+        val langSwitchMatch = Regex("$prefix(?:(?:change|switch|set)\\s+(?:your\\s+)?language\\s+(?:to|in)?\\s*|language\\s+change\\s+(?:karo|koro)\\s*(?:to|in)?\\s*|speak\\s+in\\s+|talk\\s+in\\s+|reply\\s+in\\s+)(hindi|hinglish|bengali|bangla|english|urdu|telugu|tamil|marathi|punjabi|bhojpuri|gujarati|kannada|malayalam|odia|auto)$").find(clean)
+            ?: Regex("$prefix(hindi|hinglish|bengali|bangla|english|urdu)\\s+(?:mein|me|te|e)\\s+(?:baat\\s+karo|bolo|kotha\\s+bolo)$").find(clean)
+        if (langSwitchMatch != null) {
+            val raw = langSwitchMatch.groupValues[1].lowercase(Locale.ROOT)
+            val normalized = when (raw) {
+                "bangla", "bengali" -> "Bengali"
+                "english" -> "English"
+                "hinglish" -> "Hinglish"
+                "urdu" -> "Urdu"
+                "telugu" -> "Telugu"
+                "tamil" -> "Tamil"
+                "marathi" -> "Marathi"
+                "punjabi" -> "Punjabi"
+                "bhojpuri" -> "Bhojpuri"
+                "gujarati" -> "Gujarati"
+                "kannada" -> "Kannada"
+                "malayalam" -> "Malayalam"
+                "odia" -> "Odia"
+                "auto" -> "Auto"
+                else -> "Hindi"
+            }
+            return ParsedCommandResult(JarvisCommand.ChangeLanguage(normalized), 0.98f, "CHANGE_LANGUAGE")
+        }
+
         // 3c. YouTube Fullscreen Toggle (Strict Anchoring)
         if (clean.matches(Regex("$prefix(?:make\\s+it\\s+|go\\s+)?full\\s*screen(?:\\s+mode)?$")) ||
             clean.matches(Regex("$prefix(?:make|go)\\s+full\\s*screen$")) ||
@@ -134,14 +159,43 @@ object CommandParser {
         // 3e. WhatsApp Auto-Reply Automation ON/OFF toggle via Voice Command
         val waAutoKeywords = "(?:whatsapp\\s+(?:auto\\s*reply|automation|auto\\s*responder)|auto\\s*reply\\s+(?:for\\s+|on\\s+)?whatsapp)"
         if (clean.matches(Regex("$prefix(?:turn\\s+on|enable|activate|start|switch\\s+on|open)\\s+$waAutoKeywords$")) ||
-            clean.matches(Regex("$prefix$waAutoKeywords\\s+(?:on|enable|chalu|shuru|on\\s+karo|chalu\\s+karo|on\\s+koro|koro)$"))
+            clean.matches(Regex("$prefix$waAutoKeywords\\s+(?:on|enable|chalu|shuru|on\\s+karo|chalu\\s+karo|on\\s+koro|koro)$")) ||
+            clean.matches(Regex("$prefix(?:ab|upp|abhi)?\\s*(?:mera\\s+mobile|mobile|phone|whatsapp|amar\\s+mobile)\\s+(?:sambhalo|samhalo|samalo|samlao|handle\\s+karo)$")) ||
+            clean.matches(Regex("$prefix(?:handle\\s+my\\s+(?:mobile|phone|whatsapp)|take\\s+care\\s+of\\s+my\\s+(?:mobile|phone|whatsapp))$"))
         ) {
             return ParsedCommandResult(JarvisCommand.SetWhatsAppAutomation(true), 0.96f, "WA_AUTOMATION_ON")
         }
         if (clean.matches(Regex("$prefix(?:turn\\s+off|disable|deactivate|stop|switch\\s+off|close)\\s+$waAutoKeywords$")) ||
-            clean.matches(Regex("$prefix$waAutoKeywords\\s+(?:off|disable|band|bondho|band\\s+karo|off\\s+karo|bondho\\s+koro)$"))
+            clean.matches(Regex("$prefix$waAutoKeywords\\s+(?:off|disable|band|bondho|band\\s+karo|off\\s+karo|bondho\\s+koro)$")) ||
+            clean.matches(Regex("$prefix(?:mera\\s+mobile|mobile|phone|whatsapp)\\s+(?:sambhalna|samhalna|samalna)\\s+(?:band|stop)\\s*(?:karo|kardo)?$"))
         ) {
             return ParsedCommandResult(JarvisCommand.SetWhatsAppAutomation(false), 0.96f, "WA_AUTOMATION_OFF")
+        }
+
+        // 3f. Character Dance Mode ("dance karo" / "nach karo" / "dance band karo")
+        if (clean.matches(Regex("$prefix(?:dance\\s+karo|nach\\s+karo|naach\\s+karo|dance\\s+koro|dance\\s+for\\s+me|start\\s+dancing|gana\\s+chala\\s*ke\\s+dance\\s+karo|নাচ\\s+করো|ড্যান্স\\s+করো)$"))) {
+            return ParsedCommandResult(JarvisCommand.CharacterDance(true), 0.98f, "DANCE_START")
+        }
+        if (clean.matches(Regex("$prefix(?:stop\\s+dancing|dance\\s+(?:band|stop|bondho)\\s*(?:karo|kardo|koro)?|nach\\s+band\\s+karo)$"))) {
+            return ParsedCommandResult(JarvisCommand.CharacterDance(false), 0.98f, "DANCE_STOP")
+        }
+
+        // 3g. Voice-Command 3D Website Builder
+        val web3dMatch = Regex("$prefix(?:create|make|build|banao|bani[ye]*\\s+dao|create\\s+a)\\s+(?:a\\s+)?3d\\s+website(?:\\s+(?:for|on|about))?(?:\\s+(.+))?$").find(clean)
+            ?: Regex("$prefix(?:3d\\s+website\\s+(?:create|make|banao|baniye\\s+dao|koro))(?:\\s+(.+))?$").find(clean)
+        if (web3dMatch != null) {
+            val topic = web3dMatch.groupValues.getOrNull(1)?.trim().orEmpty().ifBlank { "MYRA AI 3D Studio" }
+            return ParsedCommandResult(JarvisCommand.Create3dWebsite(topic), 0.97f, "CREATE_3D_WEBSITE")
+        }
+
+        // 3h. Stranger Guard Auto-Lock ("amar chara keu kotha bolle warning diye lock kore dibe")
+        if (clean.matches(Regex(".*(?:amar\\s+chara\\s+keu|mere\\s+bina\\s+koi|stranger\\s+(?:guard|lock)|unknown\\s+voice\\s+lock|keu\\s+amar\\s+mobile\\s+(?:nare|chhuye)|lock\\s+kore\\s+dibe).*(?:lock|warning|on|karo|koro|enable|activate|dibe|dena).*")) ||
+            clean.matches(Regex("$prefix(?:enable|turn\\s+on|activate)\\s+stranger\\s+(?:guard|lock)$"))
+        ) {
+            return ParsedCommandResult(JarvisCommand.ConfigureStrangerGuard(true), 0.96f, "STRANGER_GUARD_ON")
+        }
+        if (clean.matches(Regex("$prefix(?:disable|turn\\s+off|stop)\\s+stranger\\s+(?:guard|lock)$"))) {
+            return ParsedCommandResult(JarvisCommand.ConfigureStrangerGuard(false), 0.96f, "STRANGER_GUARD_OFF")
         }
 
         // 3f. Voice-Controlled Instagram Automation (Bengali, Hindi, Hinglish, English)
