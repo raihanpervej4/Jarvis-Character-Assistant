@@ -754,15 +754,17 @@ class JarvisConversationService : Service() {
 
         val app = application as JarvisApp
         val preferences = app.preferences
+        val activeProvider = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderType(preferences)
         val apiKey = preferences.apiKey.trim()
-        if (apiKey.isBlank()) {
+        if (!com.jarvis.assistant.ai.AiProviderManager.hasActiveCredentials(preferences)) {
+            val providerName = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(preferences)
             _liveError.value = JarvisLiveError(
                 title = "API KEY MISSING",
-                message = "No Gemini API Key configured. Please enter your API Key in Settings to activate Jarvis.",
+                message = "No credentials configured for $providerName. Open Settings → AI Connectors to connect.",
                 errorCode = "API_KEY_MISSING",
                 actionText = "OPEN SETTINGS"
             )
-            serviceScope.launch { _events.emit("Please configure your Gemini API Key in Settings first.") }
+            serviceScope.launch { _events.emit("Please configure your $providerName key in Settings → AI Connectors first.") }
             fullStop()
             return
         }
@@ -860,6 +862,21 @@ class JarvisConversationService : Service() {
 
         serviceScope.launch(Dispatchers.IO) {
             val systemPrompt = generateCurrentSystemPrompt()
+
+            if (activeProvider != com.jarvis.assistant.ai.AiProviderType.GEMINI) {
+                VoskModelManager.init(applicationContext, serviceScope)
+                withContext(Dispatchers.Main) {
+                    if (!_isSessionOn.value) return@withContext
+                    liveWebSocket = null
+                    _connectionStatus.value = "LIVE"
+                    _liveError.value = null
+                    updateNotification()
+                    setConversationState(ConversationState.IDLE)
+                    val brainName = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(preferences)
+                    speakUnifiedOffline("$brainName connected. Ready to talk.", "brain_ready")
+                }
+                return@launch
+            }
 
             withContext(Dispatchers.Main) {
                 if (!_isSessionOn.value) return@withContext
@@ -1647,7 +1664,7 @@ class JarvisConversationService : Service() {
                 }
 
                 // Stream user speech to Gemini Live
-                if (liveWebSocket?.isSessionReady() == true) {
+                if (liveWebSocket?.isSessionReady() == true || _connectionStatus.value == "LIVE") {
                     while (!preConnectAudioQueue.isEmpty()) {
                         val queued = preConnectAudioQueue.poll() ?: break
                         liveWebSocket?.sendAudioChunk(queued)
@@ -1833,6 +1850,12 @@ class JarvisConversationService : Service() {
                                         }
                                     }
                                     setConversationState(ConversationState.THINKING)
+                                    val capturedPcm = if (liveWebSocket == null) {
+                                        synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.toByteArray() }
+                                    } else null
+                                    if (capturedPcm != null) {
+                                        processUniversalAiVoiceTurn(capturedPcm)
+                                    }
                                     thinkingTimeoutJob?.cancel()
                                     thinkingTimeoutJob = serviceScope.launch {
                                         delay(15000)
@@ -2616,6 +2639,32 @@ class JarvisConversationService : Service() {
                         } else {
                             result.put("success", true)
                             result.put("message", "Stranger Guard disabled.")
+                        }
+                    }
+
+                    "use_service_connector" -> {
+                        val svcName = args.optString("service", "").trim().uppercase()
+                        val action = args.optString("action", "").trim()
+                        val target = args.optString("target", "").trim()
+                        val message = args.optString("message", "").trim()
+                        val svcId = com.jarvis.assistant.connectors.ServiceConnectorId.values()
+                            .firstOrNull { it.name == svcName || it.displayName.equals(svcName, ignoreCase = true) }
+                        if (svcId == null) {
+                            result.put("success", false)
+                            result.put("message", "Unknown service '$svcName'. Allowed: WHATSAPP, INSTAGRAM, TELEGRAM, YOUTUBE, GITHUB, TERMUX, SPOTIFY, GMAIL, FACEBOOK, PINTEREST.")
+                        } else {
+                            val execRes = withContext(Dispatchers.IO) {
+                                com.jarvis.assistant.connectors.ServiceConnectorsManager.executeAction(
+                                    context = this@JarvisConversationService,
+                                    id = svcId,
+                                    action = action,
+                                    target = target,
+                                    message = message,
+                                    prefs = preferences
+                                )
+                            }
+                            result.put("success", execRes.success)
+                            result.put("message", execRes.message)
                         }
                     }
 
@@ -3576,6 +3625,74 @@ class JarvisConversationService : Service() {
         headsetAudioRouter?.stop()
     }
 
+    private fun processUniversalAiVoiceTurn(pcmAudio: ByteArray) {
+        val prefs = (application as? JarvisApp)?.preferences ?: return
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                val recognizedText = withContext(Dispatchers.Default) {
+                    val model = VoskModelManager.model ?: return@withContext ""
+                    Recognizer(model, 16000f).use { rec ->
+                        rec.acceptWaveForm(pcmAudio, pcmAudio.size)
+                        val json = JSONObject(rec.finalResult)
+                        json.optString("text", "").trim()
+                    }
+                }
+                if (recognizedText.isBlank()) {
+                    withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
+                    return@launch
+                }
+
+                withContext(Dispatchers.Main) {
+                    _liveUserTranscript.value = recognizedText
+                }
+                if (checkAndExecuteCommand(recognizedText)) {
+                    withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
+                    return@launch
+                }
+
+                val app = application as JarvisApp
+                val mem = app.memoryManager.getSystemPromptContext()
+                val sysPrompt = com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
+                    personality = prefs.personality,
+                    userName = prefs.userName,
+                    memoryContext = mem,
+                    language = prefs.language,
+                    voice = prefs.voice
+                )
+                val history = app.chatRepository.chatHistory.value
+                    .takeLast(6)
+                    .map { it.userText to it.jarvisText }
+                val res = com.jarvis.assistant.ai.AiProviderManager.chat(
+                    com.jarvis.assistant.ai.AiChatRequest(
+                        systemPrompt = sysPrompt,
+                        userMessage = recognizedText,
+                        history = history,
+                        stream = false
+                    ),
+                    prefs
+                )
+                withContext(Dispatchers.Main) {
+                    thinkingTimeoutJob?.cancel()
+                    if (res.success) {
+                        _liveAssistantResponse.value = res.text
+                        app.chatRepository.addTurn(recognizedText, res.text)
+                        app.memoryManager.addShortTermTurn(recognizedText, res.text)
+                        setConversationState(ConversationState.SPEAKING)
+                        speakUnifiedOffline(res.text, "universal_ai")
+                        setConversationState(ConversationState.IDLE)
+                    } else {
+                        setConversationState(ConversationState.IDLE)
+                        val msg = res.errorMessage ?: "AI provider connection error"
+                        serviceScope.launch { _events.emit(msg) }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("JarvisService", "Universal AI voice turn error: ${e.message}")
+                withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
+            }
+        }
+    }
+
     private fun buildAutoGreetingCue(personality: String): String {
         return when (personality) {
             com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ->
@@ -3605,7 +3722,7 @@ class JarvisConversationService : Service() {
         inactivityJob = serviceScope.launch {
             while (isActive && _isSessionOn.value) {
                 delay(2_000L)
-                if (liveWebSocket?.isSessionReady() == true) {
+                if (liveWebSocket?.isSessionReady() == true || _connectionStatus.value == "LIVE") {
                     val stillHasTime = LicenseManager.consumeTalkTime(preferences, 2_000L)
                     if (!stillHasTime) {
                         Log.i("JarvisService", "Talk time limit reached -> stopping session & opening LicenseActivity")

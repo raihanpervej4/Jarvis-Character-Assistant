@@ -680,6 +680,34 @@ class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 14g. use_service_connector
+                        put(JSONObject().apply {
+                            put("name", "use_service_connector")
+                            put("description", "Executes an authorized action on one of the 10 connected official services (WHATSAPP, INSTAGRAM, TELEGRAM, YOUTUBE, GITHUB, TERMUX, SPOTIFY, GMAIL, FACEBOOK, PINTEREST). Check/report honestly if disconnected.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("service", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "One of: WHATSAPP, INSTAGRAM, TELEGRAM, YOUTUBE, GITHUB, TERMUX, SPOTIFY, GMAIL, FACEBOOK, PINTEREST.")
+                                    })
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Action name: send_message, get_updates, list_repos, list_issues, list_messages, play, pause, next, now_playing, launch, run_command, get_pages, list_boards, search.")
+                                    })
+                                    put("target", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional target recipient ID, chat ID, or repo.")
+                                    })
+                                    put("message", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional message text, query, or shell command.")
+                                    })
+                                })
+                                put("required", JSONArray().put("service").put("action"))
+                            })
+                        })
+
                         // 15. set_flashlight
                         put(JSONObject().apply {
                             put("name", "set_flashlight")

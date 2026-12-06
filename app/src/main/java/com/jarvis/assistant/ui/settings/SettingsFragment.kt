@@ -231,6 +231,23 @@ class SettingsFragment : Fragment() {
                 binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
             }
         }
+
+        // AI Connectors (Universal AI Brain) status
+        val activeBrain = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(preferences)
+        val brainBadge = when (com.jarvis.assistant.ai.AiProviderManager.getActiveProviderType(preferences)) {
+            com.jarvis.assistant.ai.AiProviderType.FREEMODEL -> "FREEMODEL"
+            com.jarvis.assistant.ai.AiProviderType.CUSTOM_OPENAI -> "CUSTOM"
+            com.jarvis.assistant.ai.AiProviderType.GEMINI -> "GEMINI"
+        }
+        binding.tvAiConnectorsSubtitle.text = "Active Brain: $activeBrain"
+        binding.tvAiConnectorsBadge.text = brainBadge
+
+        // 10 Official Service Connectors summary
+        val connectedServices = com.jarvis.assistant.connectors.ServiceConnectorId.values().count { id ->
+            com.jarvis.assistant.connectors.ServiceConnectorsManager.getState(id, preferences).isConnected
+        }
+        binding.tvServiceConnectorsBadge.text = "$connectedServices/10"
+        binding.tvServiceConnectorsSubtitle.text = "$connectedServices of 10 Official Services Connected"
     }
 
     private fun setupClickListeners() {
@@ -283,6 +300,14 @@ class SettingsFragment : Fragment() {
         // Section 2: System & Intelligence Data
         binding.rowApiConnection.setOnClickListener {
             startActivity(Intent(requireContext(), ApiConnectionActivity::class.java))
+        }
+
+        binding.rowAiConnectors.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.connectors.AiConnectorsActivity::class.java))
+        }
+
+        binding.rowServiceConnectors.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.connectors.ServiceConnectorsActivity::class.java))
         }
 
         binding.rowMemory.setOnClickListener {
