@@ -216,6 +216,8 @@ object PromptGenerator {
             else -> ""
         }
 
+        val behaviourDirective = com.jarvis.assistant.ai.HumanBehaviourEngine.buildPromptDirective()
+
         val fullIntroPrefix = """
 $coreIdentityIntro
 
@@ -230,7 +232,6 @@ $memoryContext
 [Device Hardware Status]
 - Flashlight / Torch Hardware State: ${if (isTorchOn) "Currently ON" else "Currently OFF"}
 
-val behaviourDirective = com.jarvis.assistant.ai.HumanBehaviourEngine.buildPromptDirective()
 $personalityInstruction$voiceStyleNote
 
 $behaviourDirective

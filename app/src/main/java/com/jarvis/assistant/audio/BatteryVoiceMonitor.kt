@@ -53,6 +53,16 @@ class BatteryVoiceMonitor(
     }
 
     @Synchronized
+    fun stop() {
+        if (!registered) return
+        try {
+            appContext.unregisterReceiver(batteryReceiver)
+        } catch (_: IllegalArgumentException) {
+        }
+        registered = false
+    }
+
+    @Synchronized
     private fun handlePowerChanged(isPlugged: Boolean) {
         val prev = lastPluggedState
         val now = System.currentTimeMillis()
