@@ -783,7 +783,8 @@ class JarvisConversationService : Service() {
                 language = preferences.language,
                 isSilentExecutionMode = preferences.isSilentExecutionMode,
                 voice = preferences.voice,
-                isEmotionalCryingVoice = preferences.isEmotionalCryingVoiceSelected
+                isEmotionalCryingVoice = preferences.isEmotionalCryingVoiceSelected,
+                isSukunaVoice = preferences.isSukunaVoiceSelected
             )
         }
     }

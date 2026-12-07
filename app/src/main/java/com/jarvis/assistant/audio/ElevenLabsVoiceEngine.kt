@@ -91,6 +91,8 @@ object ElevenLabsVoiceEngine {
     private const val FREE_MALE_FALLBACK_VOICE_ID = "ErXwobaYiN019PkySvjV" // Antoni (Warm Male • Free Plan)
     const val EMOTIONAL_CRYING_VOICE_ID = "CoQByuTrT9gbKYx6QFL6" // Anika – Warm & Intimate Expressive Female
     const val EMOTIONAL_CRYING_VOICE_NAME = "Emotional Female – Crying Voice"
+    const val SUKUNA_VOICE_ID = "ErXwobaYiN019PkySvjV" // Deep commanding male baseline / cloned from R.raw.voice_preview_sukuna
+    const val SUKUNA_VOICE_NAME = "Sukuna"
 
     data class ElevenLabsProsody(
         val stability: Double,
@@ -101,6 +103,7 @@ object ElevenLabsVoiceEngine {
 
     val BUILTIN_FREE_PRESETS: List<ElevenLabsVoiceItem> = listOf(
         ElevenLabsVoiceItem(EMOTIONAL_CRYING_VOICE_ID, "$EMOTIONAL_CRYING_VOICE_NAME (Anika • Expressive)", "emotional"),
+        ElevenLabsVoiceItem(SUKUNA_VOICE_ID, "$SUKUNA_VOICE_NAME (Deep Commanding Male)", "male_cloned"),
         ElevenLabsVoiceItem("EXAVITQu4vr4xnSDxMaL", "Sarah (Sweet Female • Free Plan)", "premade"),
         ElevenLabsVoiceItem("9BWtsMINqrJLrRacOk9x", "Aria (Expressive Female • Free Plan)", "premade"),
         ElevenLabsVoiceItem("21m00Tcm4TlvDq8ikWAM", "Rachel (Calm Female • Free Plan)", "premade"),
@@ -110,13 +113,25 @@ object ElevenLabsVoiceEngine {
         ElevenLabsVoiceItem("IKne3meq5aSn9XLyUdCD", "Charlie (Casual Male • Free Plan)", "premade")
     )
 
-    fun prosodyForContext(personality: String, isEmotionalCrying: Boolean): ElevenLabsProsody {
+    fun prosodyForContext(
+        personality: String,
+        isEmotionalCrying: Boolean,
+        isSukuna: Boolean = false
+    ): ElevenLabsProsody {
         if (isEmotionalCrying) {
             return ElevenLabsProsody(
                 stability = 0.14,       // subtle trembling, shaky emotional delivery
                 similarityBoost = 0.78,
                 style = 0.92,           // deeply expressive tearful cadence
                 speed = 0.88            // soft conversational pacing with natural sighs
+            )
+        }
+        if (isSukuna) {
+            return ElevenLabsProsody(
+                stability = 0.36,
+                similarityBoost = 0.86,
+                style = 0.68,
+                speed = 0.94
             )
         }
         return when (personality) {
@@ -202,6 +217,64 @@ object ElevenLabsVoiceEngine {
         return EMOTIONAL_CRYING_VOICE_ID
     }
 
+    /**
+     * Resolves an existing 'Sukuna' male voice on the ElevenLabs account, clones the bundled
+     * video sample (`R.raw.voice_preview_sukuna`) via Instant Voice Cloning (`POST /v1/voices/add`)
+     * when permitted by the plan, or returns [SUKUNA_VOICE_ID].
+     */
+    fun resolveOrCloneSukunaVoice(context: Context, apiKey: String): String {
+        val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
+        val cached = prefs?.elevenLabsSukunaClonedVoiceId.orEmpty()
+        if (cached.isNotBlank()) return cached
+
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) return SUKUNA_VOICE_ID
+
+        fetchAccountVoices(cleanKey).getOrNull()?.let { voices ->
+            val match = voices.firstOrNull {
+                it.name.contains("sukuna", ignoreCase = true)
+            }
+            if (match != null) {
+                prefs?.elevenLabsSukunaClonedVoiceId = match.voiceId
+                return match.voiceId
+            }
+        }
+
+        val clonedId = runCatching {
+            val sampleBytes = context.applicationContext.resources
+                .openRawResource(R.raw.voice_preview_sukuna)
+                .use { it.readBytes() }
+            if (sampleBytes.isEmpty()) return@runCatching ""
+            val body = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("name", SUKUNA_VOICE_NAME)
+                .addFormDataPart("description", "Deep commanding calm male voice referenced from Sukuna video sample")
+                .addFormDataPart(
+                    "files",
+                    "sukuna_male_reference.mp4",
+                    sampleBytes.toRequestBody("video/mp4".toMediaType())
+                )
+                .build()
+            val req = Request.Builder()
+                .url("$BASE_URL/voices/add")
+                .post(body)
+                .addHeader("xi-api-key", cleanKey)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val raw = resp.body?.string().orEmpty()
+                    JSONObject(raw).optString("voice_id", "").trim()
+                } else ""
+            }
+        }.getOrDefault("")
+
+        if (clonedId.isNotBlank()) {
+            prefs?.elevenLabsSukunaClonedVoiceId = clonedId
+            return clonedId
+        }
+        return SUKUNA_VOICE_ID
+    }
+
     fun fetchAccountVoices(apiKey: String): Result<List<ElevenLabsVoiceItem>> {
         val cleanKey = apiKey.trim()
         if (cleanKey.isBlank()) {
@@ -276,10 +349,13 @@ object ElevenLabsVoiceEngine {
                 val apiKey = prefs.elevenLabsApiKey.trim()
                 val isEmotionalCrying = prefs.isEmotionalCryingVoiceSelected ||
                     prefs.elevenLabsVoiceId.trim().equals(EMOTIONAL_CRYING_VOICE_ID, ignoreCase = true)
-                val voiceId = if (isEmotionalCrying) {
-                    resolveOrCloneEmotionalCryingVoice(ctx, apiKey)
-                } else {
-                    prefs.elevenLabsVoiceId.trim()
+                val isSukuna = prefs.isSukunaVoiceSelected ||
+                    prefs.elevenLabsVoiceName.equals(SUKUNA_VOICE_NAME, ignoreCase = true) ||
+                    (prefs.elevenLabsSukunaClonedVoiceId.isNotBlank() && prefs.elevenLabsVoiceId == prefs.elevenLabsSukunaClonedVoiceId)
+                val voiceId = when {
+                    isEmotionalCrying -> resolveOrCloneEmotionalCryingVoice(ctx, apiKey)
+                    isSukuna -> resolveOrCloneSukunaVoice(ctx, apiKey)
+                    else -> prefs.elevenLabsVoiceId.trim()
                 }
                 val modelId = prefs.elevenLabsModelId.trim().ifBlank { "eleven_multilingual_v2" }
                 val effectiveText = if (isEmotionalCrying) shapeEmotionalCryingText(text) else text
@@ -292,7 +368,7 @@ object ElevenLabsVoiceEngine {
                     modelId = modelId
                 )
                 // If selected library/custom voice requires paid plan (HTTP 402/404), auto-fallback to verified Free preset matching persona gender
-                val fallbackPresetId = if (isMalePersonality(prefs.personality)) {
+                val fallbackPresetId = if (isSukuna || isMalePersonality(prefs.personality)) {
                     FREE_MALE_FALLBACK_VOICE_ID
                 } else {
                     FREE_FALLBACK_VOICE_ID
@@ -357,8 +433,10 @@ object ElevenLabsVoiceEngine {
         val activePersonality = prefs?.personality.orEmpty()
         val isCrying = (prefs?.isEmotionalCryingVoiceSelected == true) ||
             voiceId.equals(EMOTIONAL_CRYING_VOICE_ID, ignoreCase = true) ||
-            voiceId == prefs?.elevenLabsCryingClonedVoiceId
-        val prosody = prosodyForContext(activePersonality, isCrying)
+            (prefs?.elevenLabsCryingClonedVoiceId?.isNotBlank() == true && voiceId == prefs.elevenLabsCryingClonedVoiceId)
+        val isSukuna = (prefs?.isSukunaVoiceSelected == true) ||
+            (prefs?.elevenLabsSukunaClonedVoiceId?.isNotBlank() == true && voiceId == prefs.elevenLabsSukunaClonedVoiceId)
+        val prosody = prosodyForContext(activePersonality, isCrying, isSukuna)
         val payload = JSONObject().apply {
             put("text", text.trim())
             put("model_id", modelId)

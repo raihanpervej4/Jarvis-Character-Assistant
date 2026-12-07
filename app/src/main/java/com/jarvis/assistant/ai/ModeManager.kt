@@ -78,7 +78,8 @@ object ModeManager {
             language = prefs.language,
             isSilentExecutionMode = prefs.isSilentExecutionMode,
             voice = prefs.voice,
-            isEmotionalCryingVoice = prefs.isEmotionalCryingVoiceSelected
+            isEmotionalCryingVoice = prefs.isEmotionalCryingVoiceSelected,
+            isSukunaVoice = prefs.isSukunaVoiceSelected
         )
     }
 

@@ -52,6 +52,8 @@ class PersonaActivity : AppCompatActivity() {
 
         if (preferences.isEmotionalCryingVoiceSelected) {
             binding.rbVoiceEmotionalCrying.isChecked = true
+        } else if (preferences.isSukunaVoiceSelected) {
+            binding.rbVoiceSukuna.isChecked = true
         } else if (preferences.isStageVoiceSelected) {
             binding.rbVoiceRichaStage.isChecked = true
         } else {
@@ -96,13 +98,33 @@ class PersonaActivity : AppCompatActivity() {
         }
 
         binding.btnPreviewEmotionalCrying.setOnClickListener {
+            binding.btnPreviewSukuna.text = "▶ Preview Sukuna Voice"
             com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.togglePreview(
                 context = this,
+                rawResId = com.jarvis.assistant.R.raw.voice_preview_emotional_crying,
                 onStateChanged = { playing ->
                     binding.btnPreviewEmotionalCrying.text = if (playing) {
                         "■ Stop Preview (Playing...)"
                     } else {
                         "▶ Preview Emotional Female Voice"
+                    }
+                },
+                onError = { err ->
+                    Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+
+        binding.btnPreviewSukuna.setOnClickListener {
+            binding.btnPreviewEmotionalCrying.text = "▶ Preview Emotional Female Voice"
+            com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.togglePreview(
+                context = this,
+                rawResId = com.jarvis.assistant.R.raw.voice_preview_sukuna,
+                onStateChanged = { playing ->
+                    binding.btnPreviewSukuna.text = if (playing) {
+                        "■ Stop Preview (Playing...)"
+                    } else {
+                        "▶ Preview Sukuna Voice"
                     }
                 },
                 onError = { err ->
@@ -152,6 +174,7 @@ class PersonaActivity : AppCompatActivity() {
         val operator = binding.etUserName.text?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: "Raihan Official 7"
         val voiceLabel = when {
             binding.rbVoiceEmotionalCrying.isChecked -> com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME
+            binding.rbVoiceSukuna.isChecked -> com.jarvis.assistant.audio.ElevenLabsVoiceEngine.SUKUNA_VOICE_NAME
             binding.rbVoiceRichaStage.isChecked -> "Richa (Stage)"
             binding.rbVoiceMyra.isChecked -> "Myra (Feeling)"
             else -> getSelectedVoice()
@@ -163,6 +186,7 @@ class PersonaActivity : AppCompatActivity() {
     private fun selectVoice(voiceName: String) {
         when (voiceName.lowercase()) {
             "emotional_crying", "crying", "anika" -> binding.rbVoiceEmotionalCrying.isChecked = true
+            "sukuna" -> binding.rbVoiceSukuna.isChecked = true
             "richa_stage", "richa" -> binding.rbVoiceRichaStage.isChecked = true
             "myra", "leda" -> binding.rbVoiceMyra.isChecked = true
             "aoede" -> binding.rbVoiceAoede.isChecked = true
@@ -177,6 +201,7 @@ class PersonaActivity : AppCompatActivity() {
     private fun getSelectedVoice(): String {
         return when {
             binding.rbVoiceEmotionalCrying.isChecked -> "Aoede"
+            binding.rbVoiceSukuna.isChecked -> "Fenrir"
             binding.rbVoiceRichaStage.isChecked -> "Aoede"
             binding.rbVoiceMyra.isChecked -> "Leda"
             binding.rbVoiceAoede.isChecked -> "Aoede"
@@ -198,7 +223,9 @@ class PersonaActivity : AppCompatActivity() {
         com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.stop()
         val voice = getSelectedVoice()
         val isCryingSelected = binding.rbVoiceEmotionalCrying.isChecked
+        val isSukunaSelected = binding.rbVoiceSukuna.isChecked
         preferences.isEmotionalCryingVoiceSelected = isCryingSelected
+        preferences.isSukunaVoiceSelected = isSukunaSelected
         preferences.isStageVoiceSelected = binding.rbVoiceRichaStage.isChecked
 
         if (isCryingSelected && preferences.elevenLabsApiKey.isNotBlank()) {
@@ -215,7 +242,21 @@ class PersonaActivity : AppCompatActivity() {
                     preferences.elevenLabsVoiceId = resolvedId
                 }
             }.start()
-        } else if (!isCryingSelected) {
+        } else if (isSukunaSelected && preferences.elevenLabsApiKey.isNotBlank()) {
+            preferences.elevenLabsEnabled = true
+            preferences.elevenLabsLiveEnabled = true
+            preferences.elevenLabsVoiceId = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.SUKUNA_VOICE_ID
+            preferences.elevenLabsVoiceName = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.SUKUNA_VOICE_NAME
+            Thread {
+                runCatching {
+                    val resolvedId = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.resolveOrCloneSukunaVoice(
+                        applicationContext,
+                        preferences.elevenLabsApiKey
+                    )
+                    preferences.elevenLabsVoiceId = resolvedId
+                }
+            }.start()
+        } else if (!isCryingSelected && !isSukunaSelected) {
             preferences.elevenLabsLiveEnabled = false
         }
 
@@ -238,9 +279,11 @@ class PersonaActivity : AppCompatActivity() {
             else -> "Jarvis Pro"
         }
 
-        val chosenVoiceLabel = if (isCryingSelected) {
-            com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME
-        } else voice
+        val chosenVoiceLabel = when {
+            isCryingSelected -> com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME
+            isSukunaSelected -> com.jarvis.assistant.audio.ElevenLabsVoiceEngine.SUKUNA_VOICE_NAME
+            else -> voice
+        }
 
         Toast.makeText(
             this,

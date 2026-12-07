@@ -851,7 +851,7 @@ class GeminiLiveWebSocket(
                                     })
                                     put("voice_name", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "Optional requested voice or style: 'Aoede', 'Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'female', 'male', 'next', 'Sarah', 'Aria', 'Rachel', 'elevenlabs on', 'elevenlabs off'.")
+                                        put("description", "Optional requested voice or style: 'Aoede', 'Kore', 'Zephyr', 'Puck', 'Charon', 'Fenrir', 'Sukuna', 'female', 'male', 'next', 'Sarah', 'Aria', 'Rachel', 'elevenlabs on', 'elevenlabs off'.")
                                     })
                                 })
                                 put("required", JSONArray().put("action"))

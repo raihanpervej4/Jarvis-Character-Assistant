@@ -152,8 +152,9 @@ object IndianFemaleVoiceSpeaker {
 
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
         val isCrying = prefs?.isEmotionalCryingVoiceSelected == true
+        val isSukuna = prefs?.isSukunaVoiceSelected == true
         val spokenText = if (isCrying) ElevenLabsVoiceEngine.shapeEmotionalCryingText(text) else text
-        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true) && (prefs?.elevenLabsLiveEnabled == true || isCrying)
+        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true) && (prefs?.elevenLabsLiveEnabled == true || isCrying || isSukuna)
         val hasGeminiKey = prefs?.apiKey?.isNotBlank() == true
         val personality = prefs?.personality ?: com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ASSISTANT
 
@@ -422,7 +423,8 @@ object IndianFemaleVoiceSpeaker {
     }
 
     private fun configureVoiceForLanguage(engine: TextToSpeech, languageCode: String) {
-        val preferMale = isMalePersona()
+        val isSukunaVoice = try { JarvisApp.instance.preferences.isSukunaVoiceSelected } catch (_: Exception) { false }
+        val preferMale = isMalePersona() || isSukunaVoice
         val bestVoice = selectBestNaturalVoice(engine, languageCode, preferMale = preferMale)
         if (bestVoice != null) {
             engine.voice = bestVoice
@@ -446,10 +448,19 @@ object IndianFemaleVoiceSpeaker {
         }
         // Natural emotional resonance matched to active persona gender & mood
         val isEmotionalCrying = try { JarvisApp.instance.preferences.isEmotionalCryingVoiceSelected } catch (_: Exception) { false }
-        if (preferMale) {
+        val isSukuna = try { JarvisApp.instance.preferences.isSukunaVoiceSelected } catch (_: Exception) { false }
+        if (isSukuna || preferMale) {
             val isAngry = activePersonality() == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF
-            engine.setPitch(if (isAngry) 0.92f else 0.96f)
-            engine.setSpeechRate(if (isAngry) 1.04f else 0.99f)
+            engine.setPitch(when {
+                isSukuna -> 0.86f
+                isAngry -> 0.92f
+                else -> 0.96f
+            })
+            engine.setSpeechRate(when {
+                isSukuna -> 0.94f
+                isAngry -> 1.04f
+                else -> 0.99f
+            })
         } else if (isEmotionalCrying) {
             // Soft, breathy, trembling slow delivery for Emotional Female – Crying Voice fallback
             engine.setPitch(1.06f)

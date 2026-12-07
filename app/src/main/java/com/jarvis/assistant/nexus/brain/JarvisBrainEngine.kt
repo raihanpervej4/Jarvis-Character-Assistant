@@ -291,7 +291,8 @@ class JarvisBrainEngine(
                 language = activeLang,
                 isSilentExecutionMode = preferences.isSilentExecutionMode,
                 voice = preferences.voice,
-                isEmotionalCryingVoice = preferences.isEmotionalCryingVoiceSelected
+                isEmotionalCryingVoice = preferences.isEmotionalCryingVoiceSelected,
+                isSukunaVoice = preferences.isSukunaVoiceSelected
             )
             val restResult = NexusGeminiRestClient.generateReasoningReply(
                 apiKey = preferences.apiKey,

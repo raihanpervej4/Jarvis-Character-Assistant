@@ -759,6 +759,38 @@
                     android:background="@color/border_subtle" />
 
                 <RadioButton
+                    android:id="@+id/rbVoiceSukuna"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Sukuna (Male Voice)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="2dp" />
+
+                <TextView
+                    android:id="@+id/btnPreviewSukuna"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="32dp"
+                    android:layout_marginBottom="8dp"
+                    android:background="@drawable/bg_jarvis_status_badge"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="5dp"
+                    android:text="▶ Preview Sukuna Voice"
+                    android:textColor="?attr/themeAccent"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_subtle" />
+
+                <RadioButton
                     android:id="@+id/rbVoiceAoede"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

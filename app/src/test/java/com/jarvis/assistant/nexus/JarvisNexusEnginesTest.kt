@@ -222,4 +222,12 @@ class JarvisNexusEnginesTest {
             assertFalse(cmd.stop)
         }
     }
+
+    @Test
+    fun sukunaVoiceSelection_resolvesPresetCleanly() {
+        val res = com.jarvis.assistant.audio.VoiceSwitcherManager.resolveRequestedVoice("switch to Sukuna male voice", "Puck")
+        assertTrue(res is com.jarvis.assistant.audio.VoiceSwitcherManager.TargetResolution.ElevenLabsPreset)
+        val item = (res as com.jarvis.assistant.audio.VoiceSwitcherManager.TargetResolution.ElevenLabsPreset).item
+        assertTrue(item.name.startsWith("Sukuna", ignoreCase = true))
+    }
 }

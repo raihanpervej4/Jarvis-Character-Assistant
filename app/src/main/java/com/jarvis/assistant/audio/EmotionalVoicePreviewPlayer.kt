@@ -16,25 +16,29 @@ object EmotionalVoicePreviewPlayer {
     private var player: MediaPlayer? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var stateListener: ((Boolean) -> Unit)? = null
+    private var activeResId: Int = 0
 
     fun isPlaying(): Boolean = runCatching { player?.isPlaying == true }.getOrDefault(false)
 
     fun togglePreview(
         context: Context,
+        rawResId: Int = R.raw.voice_preview_emotional_crying,
         onStateChanged: (isPlaying: Boolean) -> Unit,
         onError: ((String) -> Unit)? = null
     ) {
-        if (isPlaying()) {
+        if (isPlaying() && activeResId == rawResId) {
             stop()
             return
         }
         stop()
         SpeechCoordinator.stopAll()
         stateListener = onStateChanged
+        activeResId = rawResId
 
         try {
-            val mp = MediaPlayer.create(context.applicationContext, R.raw.voice_preview_emotional_crying)
+            val mp = MediaPlayer.create(context.applicationContext, rawResId)
             if (mp == null) {
+                activeResId = 0
                 onStateChanged(false)
                 onError?.invoke("Voice preview audio file could not be loaded.")
                 return
@@ -66,6 +70,7 @@ object EmotionalVoicePreviewPlayer {
     fun stop() {
         val cb = stateListener
         stateListener = null
+        activeResId = 0
         try {
             player?.let { p ->
                 if (p.isPlaying) p.stop()

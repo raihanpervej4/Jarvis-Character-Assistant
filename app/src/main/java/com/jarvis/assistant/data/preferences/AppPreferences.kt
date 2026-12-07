@@ -103,6 +103,8 @@ class AppPreferences(context: Context) {
         private const val PREFIX_CHARACTER_EDIT = "char_edit_"
         private const val KEY_EMOTIONAL_CRYING_VOICE_SELECTED = "key_emotional_crying_voice_selected"
         private const val KEY_ELEVENLABS_CLONED_CRYING_VOICE_ID = "key_elevenlabs_cloned_crying_voice_id"
+        private const val KEY_SUKUNA_VOICE_SELECTED = "key_sukuna_voice_selected"
+        private const val KEY_ELEVENLABS_CLONED_SUKUNA_VOICE_ID = "key_elevenlabs_cloned_sukuna_voice_id"
     }
 
     var isOwnerVoiceEnabled: Boolean
@@ -575,6 +577,14 @@ class AppPreferences(context: Context) {
     var elevenLabsCryingClonedVoiceId: String
         get() = prefs.getString(KEY_ELEVENLABS_CLONED_CRYING_VOICE_ID, "")?.trim() ?: ""
         set(value) = prefs.edit().putString(KEY_ELEVENLABS_CLONED_CRYING_VOICE_ID, value.trim()).apply()
+
+    var isSukunaVoiceSelected: Boolean
+        get() = prefs.getBoolean(KEY_SUKUNA_VOICE_SELECTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SUKUNA_VOICE_SELECTED, value).apply()
+
+    var elevenLabsSukunaClonedVoiceId: String
+        get() = prefs.getString(KEY_ELEVENLABS_CLONED_SUKUNA_VOICE_ID, "")?.trim() ?: ""
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_CLONED_SUKUNA_VOICE_ID, value.trim()).apply()
 
     fun getUsedLicenseKeys(): Set<String> =
         prefs.getStringSet(KEY_LICENSE_USED_KEYS, emptySet())?.toSet() ?: emptySet()
