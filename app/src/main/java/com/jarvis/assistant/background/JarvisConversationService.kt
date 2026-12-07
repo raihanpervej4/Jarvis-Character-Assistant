@@ -467,7 +467,7 @@ class JarvisConversationService : Service() {
             com.jarvis.assistant.character.CharacterStateEngine.onConversationStateChanged(
                 convState = state,
                 isSessionOn = _isSessionOn.value,
-                isMuted = audioRecorder?.isMuted == true,
+                isMuted = audioRecorder?.isMuted?.get() == true,
                 hasError = _liveError.value != null
             )
             updateNotification()
