@@ -41,13 +41,19 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Top Header -->
+    <!-- Top Header Frosted Glass Pill -->
     <LinearLayout
         android:id="@+id/layoutHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:background="@drawable/bg_jarvis_card"
+        android:elevation="4dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="13dp"
+        android:paddingBottom="13dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <LinearLayout
@@ -62,26 +68,34 @@
                 android:layout_height="wrap_content"
                 android:text="Settings &amp; Intelligence"
                 android:textColor="?attr/themeTextPrimary"
-                android:textSize="22sp"
-                android:fontFamily="sans-serif-medium"
+                android:textSize="21sp"
+                android:fontFamily="sans-serif-black"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="System preferences &amp; neural configuration"
-                android:textColor="?attr/themeTextMuted"
+                android:textColor="?attr/themeTextSecondary"
                 android:textSize="12sp"
                 android:fontFamily="sans-serif"
                 android:layout_marginTop="2dp" />
         </LinearLayout>
 
-        <ImageView
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:src="@drawable/ic_sparkle"
-            app:tint="?attr/themeAccent"
-            android:contentDescription="AI" />
+        <FrameLayout
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_jarvis_icon_circle"
+            android:elevation="2dp">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_sparkle"
+                app:tint="#5B5CE6"
+                android:contentDescription="AI" />
+        </FrameLayout>
     </LinearLayout>
 
     <ScrollView
@@ -105,10 +119,11 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_action_card"
+                android:elevation="5dp"
                 android:padding="18dp"
                 android:clickable="true"
                 android:focusable="true"
-                android:layout_marginBottom="22dp">
+                android:layout_marginBottom="20dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -123,20 +138,20 @@
                         <ImageView
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            android:background="@drawable/bg_jarvis_icon_square"
+                            android:background="@drawable/bg_jarvis_icon_circle"
+                            android:elevation="2dp"
                             android:scaleType="centerInside"
                             android:src="@drawable/ic_user_profile"
-                            app:tint="?attr/themeAccent"
-                            android:padding="12dp"
+                            app:tint="#EA580C"
+                            android:padding="13dp"
                             android:contentDescription="Avatar" />
 
                         <!-- Online Status Dot -->
                         <View
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
                             android:layout_gravity="bottom|end"
-                            android:background="@drawable/bg_jarvis_mic_center"
-                            android:backgroundTint="@color/status_green" />
+                            android:background="@drawable/bg_connector_green_dot" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -153,7 +168,7 @@
                             android:text="Raihan Official 7"
                             android:textColor="?attr/themeTextPrimary"
                             android:textSize="18sp"
-                            android:fontFamily="sans-serif-medium"
+                            android:fontFamily="sans-serif-black"
                             android:textStyle="bold" />
 
                         <TextView
@@ -161,19 +176,27 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="JARVIS OPERATOR • PRIMARY USER"
-                            android:textColor="?attr/themeTextMuted"
+                            android:textColor="?attr/themeTextSecondary"
                             android:textSize="11sp"
                             android:letterSpacing="0.06"
                             android:fontFamily="sans-serif-medium"
                             android:layout_marginTop="3dp" />
                     </LinearLayout>
 
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:src="@drawable/ic_edit"
-                        app:tint="?attr/themeTextMuted"
-                        android:contentDescription="Edit" />
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_edit"
+                            app:tint="#334155"
+                            android:contentDescription="Edit" />
+                    </FrameLayout>
                 </LinearLayout>
 
                 <!-- Profile Quick Status Chips -->
@@ -191,24 +214,24 @@
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
                         android:background="@drawable/bg_jarvis_status_badge_green"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="5dp"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp"
                         android:layout_marginEnd="8dp">
 
                         <ImageView
                             android:id="@+id/ivProfileVoiceBadgeIcon"
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
                             android:src="@drawable/ic_verified_badge"
-                            app:tint="@color/status_green" />
+                            app:tint="#059669" />
 
                         <TextView
                             android:id="@+id/tvProfileVoiceStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="VOICE ENROLLED"
-                            android:textColor="@color/status_green"
-                            android:textSize="10sp"
+                            android:textColor="#059669"
+                            android:textSize="10.5sp"
                             android:textStyle="bold"
                             android:fontFamily="sans-serif-medium"
                             android:letterSpacing="0.05"
@@ -221,23 +244,23 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:background="@drawable/bg_jarvis_status_badge"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="5dp">
+                        android:background="@drawable/bg_settings_chip_peach"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="6dp">
 
                         <ImageView
-                            android:layout_width="12dp"
-                            android:layout_height="12dp"
+                            android:layout_width="13dp"
+                            android:layout_height="13dp"
                             android:src="@drawable/ic_settings_voice"
-                            app:tint="?attr/themeAccent" />
+                            app:tint="#EA580C" />
 
                         <TextView
                             android:id="@+id/tvProfilePersonaChip"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="JARVIS PRO"
-                            android:textColor="?attr/themeAccent"
-                            android:textSize="10sp"
+                            android:text="CONTENT CREATOR MODE"
+                            android:textColor="#EA580C"
+                            android:textSize="10.5sp"
                             android:textStyle="bold"
                             android:fontFamily="sans-serif-medium"
                             android:letterSpacing="0.05"
@@ -247,25 +270,41 @@
             </LinearLayout>
 
             <!-- SECTION 1: VOICE & NEURAL INTELLIGENCE -->
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="VOICE &amp; NEURAL INTELLIGENCE"
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="11sp"
-                android:letterSpacing="0.08"
-                android:fontFamily="sans-serif-medium"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="2dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_settings_wave"
+                    app:tint="#7C3AED"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="VOICE &amp; NEURAL INTELLIGENCE"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="11.5sp"
+                    android:letterSpacing="0.08"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
+                android:elevation="4dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:layout_marginBottom="22dp">
+                android:layout_marginBottom="20dp">
 
                 <!-- Row 1: Owner Voice Biometrics (FEATURE RESTORED & PROMINENT) -->
                 <LinearLayout
@@ -281,16 +320,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_owner_voice"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#7C3AED"
                             android:contentDescription="Owner Voice" />
                     </FrameLayout>
 
@@ -345,7 +385,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 2: Conversation Language (FEATURE RESTORED) -->
                 <LinearLayout
@@ -361,16 +401,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_language"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#F97316"
                             android:contentDescription="Language" />
                     </FrameLayout>
 
@@ -412,7 +453,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 3: AI Persona & Voice -->
                 <LinearLayout
@@ -428,16 +469,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_voice"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#4F46E5"
                             android:contentDescription="Persona &amp; Voice" />
                     </FrameLayout>
 
@@ -481,7 +523,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 5: Silent Execution Mode (FEATURE RESTORED) -->
                 <LinearLayout
@@ -495,16 +537,17 @@
                     android:background="@drawable/bg_jarvis_row_item">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_silent"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#EF4444"
                             android:contentDescription="Silent Mode" />
                     </FrameLayout>
 
@@ -543,25 +586,41 @@
             </LinearLayout>
 
             <!-- SECTION: AUTOMATION (WhatsApp Automation) -->
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="AUTOMATION"
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="11sp"
-                android:letterSpacing="0.08"
-                android:fontFamily="sans-serif-medium"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="2dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_settings_bolt"
+                    app:tint="#2563EB"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="AUTOMATION"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="11.5sp"
+                    android:letterSpacing="0.08"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
+                android:elevation="4dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:layout_marginBottom="22dp">
+                android:layout_marginBottom="20dp">
 
                 <LinearLayout
                     android:id="@+id/rowWhatsAppAutomation"
@@ -644,7 +703,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
                     android:visibility="gone"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 2: Proactive Smart Companion -->
                 <LinearLayout
@@ -660,16 +719,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_voice"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#F97316"
                             android:contentDescription="Smart Companion" />
                     </FrameLayout>
 
@@ -726,7 +786,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 3: Smart Notification Reader -->
                 <LinearLayout
@@ -742,16 +802,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_nav_bell"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#7C3AED"
                             android:contentDescription="Notification Reader" />
                     </FrameLayout>
 
@@ -808,7 +869,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 4: Activation Key & License -->
                 <LinearLayout
@@ -824,16 +885,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_voice"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#F59E0B"
                             android:contentDescription="Activation Key" />
                     </FrameLayout>
 
@@ -889,25 +951,41 @@
             </LinearLayout>
 
             <!-- SECTION 2: SYSTEM & INTELLIGENCE DATA -->
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="SYSTEM &amp; DATA ENGINE"
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="11sp"
-                android:letterSpacing="0.08"
-                android:fontFamily="sans-serif-medium"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="2dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_code_chip"
+                    app:tint="#4F46E5"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="SYSTEM &amp; DATA ENGINE"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="11.5sp"
+                    android:letterSpacing="0.08"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
+                android:elevation="4dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:layout_marginBottom="22dp">
+                android:layout_marginBottom="20dp">
 
                 <!-- Row 1: API & Connection -->
                 <LinearLayout
@@ -923,16 +1001,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_plug"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#2563EB"
                             android:contentDescription="API" />
                     </FrameLayout>
 
@@ -974,7 +1053,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 1c: CONNECTORS HUB (10 Official Services) -->
                 <LinearLayout
@@ -990,16 +1069,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_plug"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#0EA5E9"
                             android:contentDescription="Connectors" />
                     </FrameLayout>
 
@@ -1056,7 +1136,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 1d: CONTENT CREATOR MODE -->
                 <LinearLayout
@@ -1072,15 +1152,16 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_palette"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#EC4899"
                             android:contentDescription="Content Creator" />
                     </FrameLayout>
 
@@ -1118,7 +1199,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 2: Long-Term Memory -->
                 <LinearLayout
@@ -1134,16 +1215,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_db"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#6366F1"
                             android:contentDescription="Memory" />
                     </FrameLayout>
 
@@ -1184,7 +1266,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 3: Permissions -->
                 <LinearLayout
@@ -1200,16 +1282,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_shield"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#10B981"
                             android:contentDescription="Permissions" />
                     </FrameLayout>
 
@@ -1250,7 +1333,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Floating task overlay and avatar selection -->
                 <LinearLayout
@@ -1266,15 +1349,16 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_palette"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#06B6D4"
                             android:contentDescription="Overlay avatars" />
                     </FrameLayout>
 
@@ -1311,7 +1395,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- RGB Screen Edge Light Settings -->
                 <LinearLayout
@@ -1327,15 +1411,16 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_palette"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#8B5CF6"
                             android:contentDescription="RGB Screen Edge Light" />
                     </FrameLayout>
 
@@ -1388,7 +1473,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 4: Applications & Automation -->
                 <LinearLayout
@@ -1404,16 +1489,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_apps"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#F59E0B"
                             android:contentDescription="Apps" />
                     </FrameLayout>
 
@@ -1453,22 +1539,38 @@
             </LinearLayout>
 
             <!-- SECTION 3: APPEARANCE & SECURITY -->
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="APPEARANCE &amp; SECURITY"
-                android:textColor="?attr/themeTextMuted"
-                android:textSize="11sp"
-                android:letterSpacing="0.08"
-                android:fontFamily="sans-serif-medium"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginBottom="8dp"
+                android:paddingStart="2dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/ic_settings_shield"
+                    app:tint="#059669"
+                    android:layout_marginEnd="6dp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="APPEARANCE &amp; SECURITY"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="11.5sp"
+                    android:letterSpacing="0.08"
+                    android:fontFamily="sans-serif-medium"
+                    android:textStyle="bold" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:background="@drawable/bg_jarvis_card"
+                android:elevation="4dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
                 android:layout_marginBottom="24dp">
@@ -1487,16 +1589,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_palette"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#EC4899"
                             android:contentDescription="Theme" />
                     </FrameLayout>
 
@@ -1538,7 +1641,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <!-- Row 2: Privacy Policy -->
                 <LinearLayout
@@ -1554,16 +1657,17 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
 
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_lock"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#10B981"
                             android:contentDescription="Privacy" />
                     </FrameLayout>
 
@@ -1604,7 +1708,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="?attr/themeCardBorder" />
+                    android:background="#1A334155" />
 
                 <LinearLayout
                     android:id="@+id/rowAppIdentity"
@@ -1619,15 +1723,16 @@
                     android:focusable="true">
 
                     <FrameLayout
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/bg_jarvis_icon_square">
+                        android:layout_width="42dp"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_jarvis_icon_circle"
+                        android:elevation="2dp">
                         <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                            android:layout_width="21dp"
+                            android:layout_height="21dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_settings_shield"
-                            app:tint="?attr/themeAccent"
+                            app:tint="#3B82F6"
                             android:contentDescription="App identity and integrity" />
                     </FrameLayout>
 
@@ -1675,9 +1780,10 @@
                     android:id="@+id/btnSocialTelegram"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/bg_jarvis_icon_square"
+                    android:background="@drawable/bg_jarvis_icon_circle"
+                    android:elevation="2dp"
                     android:src="@drawable/ic_social_telegram"
-                    app:tint="?attr/themeAccent"
+                    app:tint="#0EA5E9"
                     android:layout_marginEnd="12dp"
                     android:contentDescription="Telegram" />
 
@@ -1685,9 +1791,10 @@
                     android:id="@+id/btnSocialInstagram"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/bg_jarvis_icon_square"
+                    android:background="@drawable/bg_jarvis_icon_circle"
+                    android:elevation="2dp"
                     android:src="@drawable/ic_social_instagram"
-                    app:tint="?attr/themeAccent"
+                    app:tint="#EC4899"
                     android:layout_marginEnd="12dp"
                     android:contentDescription="Instagram" />
 
@@ -1695,9 +1802,10 @@
                     android:id="@+id/btnSocialYoutube"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/bg_jarvis_icon_square"
+                    android:background="@drawable/bg_jarvis_icon_circle"
+                    android:elevation="2dp"
                     android:src="@drawable/ic_social_youtube"
-                    app:tint="?attr/themeAccent"
+                    app:tint="#EF4444"
                     android:contentDescription="YouTube" />
             </LinearLayout>
 

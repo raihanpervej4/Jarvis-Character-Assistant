@@ -5,22 +5,22 @@
 
     <!-- 1. LIGHT THEME - LIQUID PEARL GLASS EDITION -->
     <style name="Theme.JarvisAssistant.Light" parent="Theme.Material3.Light.NoActionBar">
-        <item name="android:statusBarColor">#EEF2F9</item>
+        <item name="android:statusBarColor">#DCE6FA</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#EEF2F9</item>
+        <item name="android:navigationBarColor">#DCE6FA</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:windowBackground">#EEF2F9</item>
+        <item name="android:windowBackground">#DCE6FA</item>
         <item name="colorPrimary">#2F6BFF</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSurface">#B8FFFFFF</item>
+        <item name="colorSurface">#EBFFFFFF</item>
         <item name="colorOnSurface">#0F172A</item>
 
-        <item name="themeBg">#EEF2F9</item>
-        <item name="themeSurface">#B8FFFFFF</item>
-        <item name="themeCardBg">#B8FFFFFF</item>
-        <item name="themeCardBorder">#CBD5E1</item>
-        <item name="themeCardGlassStart">#F0FFFFFF</item>
-        <item name="themeCardGlassEnd">#A6FFFFFF</item>
+        <item name="themeBg">#DCE6FA</item>
+        <item name="themeSurface">#EBFFFFFF</item>
+        <item name="themeCardBg">#EBFFFFFF</item>
+        <item name="themeCardBorder">#FFFFFF</item>
+        <item name="themeCardGlassStart">#F8FFFFFF</item>
+        <item name="themeCardGlassEnd">#E0EEF4FF</item>
         <item name="themeDockBg">#CCFFFFFF</item>
         <item name="themeDockGlassStart">#FAFFFFFF</item>
         <item name="themeDockGlassEnd">#B8FFFFFF</item>
