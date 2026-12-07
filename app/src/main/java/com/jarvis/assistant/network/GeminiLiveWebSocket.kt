@@ -867,10 +867,86 @@ class GeminiLiveWebSocket(
                                     })
                                     put("category", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "One of: 'Personal', 'Preferences', 'Contacts', 'Routines', or 'Notes'.")
+                                        put("description", "One of: 'Personal', 'Preferences', 'Contacts', 'Routines', 'Project', or 'Notes'.")
                                     })
                                 })
                                 put("required", JSONArray().put("fact"))
+                            })
+                        })
+
+                        // 25. nexus_recall_memory
+                        put(JSONObject().apply {
+                            put("name", "nexus_recall_memory")
+                            put("description", "Retrieves importance-ranked memories, project-specific notes, and summarized personal context from JARVIS NEXUS offline Room & Encrypted Vault.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("query", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Search keywords or question to look up in local memory.")
+                                    })
+                                    put("project_name", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional project name to scope the memory lookup.")
+                                    })
+                                })
+                                put("required", JSONArray().put("query"))
+                            })
+                        })
+
+                        // 26. nexus_manage_memory
+                        put(JSONObject().apply {
+                            put("name", "nexus_manage_memory")
+                            put("description", "Saves project-scoped or timed memories, summarizes all stored memories, confirms pending sensitive memory consent, or deletes memories on explicit user request.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("action", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "One of: 'save', 'summarize', 'delete', 'confirm_pending', 'reject_pending'.")
+                                    })
+                                    put("fact", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Fact text to save, or keyword to delete.")
+                                    })
+                                    put("category", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Category: Personal, Preferences, Contacts, Routines, Project, Secure, or Notes.")
+                                    })
+                                    put("project_name", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional project name tag.")
+                                    })
+                                    put("retention_policy", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "PERMANENT, SESSION_ONLY, EXPIRABLE_7D, EXPIRABLE_30D, or PROJECT.")
+                                    })
+                                    put("confirmed", JSONObject().apply {
+                                        put("type", "BOOLEAN")
+                                        put("description", "True only if user explicitly confirmed saving sensitive personal details.")
+                                    })
+                                })
+                                put("required", JSONArray().put("action"))
+                            })
+                        })
+
+                        // 27. nexus_plan_task
+                        put(JSONObject().apply {
+                            put("name", "nexus_plan_task")
+                            put("description", "Creates and registers a multi-step Brain Engine execution plan with multi-agent coordination (MemoryAgent, PlannerAgent, SafetyGuardAgent, ActionAgent, RecoveryAgent).")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("goal", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "The full multi-step goal or workflow requested by the user.")
+                                    })
+                                    put("project_name", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional project associated with this task.")
+                                    })
+                                })
+                                put("required", JSONArray().put("goal"))
                             })
                         })
 

@@ -193,12 +193,41 @@ class ChatFragment : Fragment() {
 
         if (text.isBlank()) return
 
-        if (!JarvisConversationService.isServiceRunning()) {
-            (activity as? MainActivity)?.handleMicOrOrbClick()
+        if (JarvisConversationService.isLiveSessionReady()) {
+            JarvisConversationService.sendTextMessage(text)
+            binding.etMessageInput.text?.clear()
+            return
         }
 
-        JarvisConversationService.sendTextMessage(text)
         binding.etMessageInput.text?.clear()
+        binding.tvChatSubtitle.text = "JARVIS NEXUS • Reasoning..."
+        val appCtx = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            val brainResult = withContext(Dispatchers.IO) {
+                JarvisApp.instance.jarvisBrainEngine.processTurn(text, allowRemoteGemini = true)
+            }
+            val app = JarvisApp.instance
+            val reply = brainResult.replyText.ifBlank {
+                "मैं सुन रहा हूं, बताइए मैं आपकी क्या मदद करूं?"
+            }
+            app.chatRepository.addTurn(text, reply)
+            app.memoryManager.addShortTermTurn(text, reply)
+            if (_binding != null) {
+                binding.tvChatSubtitle.text = if (brainResult.usedOfflineMemoryFallback) {
+                    "JARVIS NEXUS • Offline Brain & Memory"
+                } else {
+                    "JARVIS NEXUS • Brain & Memory Active"
+                }
+            }
+            IndianFemaleVoiceSpeaker.speak(
+                context = appCtx,
+                utteranceId = "nexus_chat_${System.currentTimeMillis()}",
+                text = reply,
+                languageCode = "hi",
+                allowOverMusic = true,
+                respectDnd = false
+            )
+        }
     }
 
     private fun sendMediaMessage(uri: Uri, label: String, question: String) {

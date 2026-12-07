@@ -162,6 +162,30 @@
                     android:textSize="12sp" />
 
                 <TextView
+                    android:id="@+id/chipCategoryProject"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_chip_unselected"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/category_project"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/chipCategorySecure"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_chip_unselected"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/category_secure"
+                    android:textColor="?attr/themeTextSecondary"
+                    android:textSize="12sp" />
+
+                <TextView
                     android:id="@+id/chipCategoryNotes"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

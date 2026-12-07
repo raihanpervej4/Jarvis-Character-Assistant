@@ -20,12 +20,15 @@ import com.jarvis.assistant.data.memory.MemoryRepository
 import com.jarvis.assistant.data.preferences.AppPreferences
 import com.jarvis.assistant.data.preferences.YouTubePreferences
 import com.jarvis.assistant.data.repository.ChatRepository
+import com.jarvis.assistant.nexus.brain.JarvisBrainEngine
+import com.jarvis.assistant.nexus.memory.NexusMemoryEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 class JarvisApp : Application() {
 
@@ -82,6 +85,12 @@ class JarvisApp : Application() {
     lateinit var commandExecutor: CommandExecutor
         private set
 
+    lateinit var nexusMemoryEngine: NexusMemoryEngine
+        private set
+
+    lateinit var jarvisBrainEngine: JarvisBrainEngine
+        private set
+
     override fun onCreate() {
         super.onCreate()
         SecurityManager.verify(this)
@@ -116,6 +125,22 @@ class JarvisApp : Application() {
             whatsappAssistant = whatsAppAssistant,
             memoryManager = memoryManager
         )
+
+        // JARVIS NEXUS Engines (Memory + Brain)
+        nexusMemoryEngine = NexusMemoryEngine.create(
+            context = this,
+            repository = memoryRepository,
+            legacyManager = memoryManager,
+            preferences = preferences
+        )
+        jarvisBrainEngine = JarvisBrainEngine(
+            memoryEngine = nexusMemoryEngine,
+            preferences = preferences,
+            commandExecutor = commandExecutor
+        )
+        appScope.launch(Dispatchers.IO) {
+            nexusMemoryEngine.enforceExpirationPolicies()
+        }
 
         VoskModelManager.init(this, CoroutineScope(Dispatchers.Default))
 

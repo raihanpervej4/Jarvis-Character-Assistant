@@ -231,11 +231,56 @@ class JarvisConversationService : Service() {
         /** True while a foreground instance of this service exists in any mode. */
         fun isServiceRunning(): Boolean = activeInstance != null
 
+        fun isLiveSessionReady(): Boolean =
+            _isSessionOn.value && activeInstance?.liveWebSocket?.isSessionReady() == true
+
         fun sendTextMessage(text: String) {
-            val instance = activeInstance ?: return
-            com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(text)
-            instance.liveWebSocket?.sendClientContent(text)
-            JarvisApp.instance.chatRepository.addTurn(text, "")
+            val clean = text.trim()
+            if (clean.isBlank()) return
+            com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(clean)
+            val app = JarvisApp.instance
+            val instance = activeInstance
+            val liveReady = instance != null && _isSessionOn.value && instance.liveWebSocket?.isSessionReady() == true
+
+            if (liveReady && instance != null) {
+                instance.serviceScope.launch(Dispatchers.IO) {
+                    val hasPendingLocalConfirm =
+                        app.jarvisBrainEngine.confirmationManager.hasPendingAction() ||
+                            app.nexusMemoryEngine.consentManager.hasPendingConsent()
+                    if (hasPendingLocalConfirm) {
+                        val brainRes = app.jarvisBrainEngine.processTurn(clean, allowRemoteGemini = false)
+                        if (brainRes.handledLocally && brainRes.replyText.isNotBlank()) {
+                            app.chatRepository.addTurn(clean, brainRes.replyText)
+                            app.memoryManager.addShortTermTurn(clean, brainRes.replyText)
+                            return@launch
+                        }
+                    }
+                    val analysis = app.jarvisBrainEngine.analyzeTurn(clean)
+                    val memoryHint = if (analysis.relevantMemories.isNotEmpty()) {
+                        " [NEXUS MEMORY CONTEXT: " +
+                            analysis.relevantMemories.take(4).joinToString("; ") { it.memory.rawText } + "]"
+                    } else ""
+                    instance.liveWebSocket?.sendClientContent("$clean$memoryHint")
+                    app.chatRepository.addTurn(clean, "")
+                }
+            } else {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    val brainResult = app.jarvisBrainEngine.processTurn(clean, allowRemoteGemini = true)
+                    val reply = brainResult.replyText.ifBlank {
+                        "मैं अभी ऑफलाइन हूं। कृपया Gemini API Key और इंटरनेट जांचें।"
+                    }
+                    app.chatRepository.addTurn(clean, reply)
+                    app.memoryManager.addShortTermTurn(clean, reply)
+                    com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                        context = app,
+                        utteranceId = "nexus_chat_${System.currentTimeMillis()}",
+                        text = reply,
+                        languageCode = "hi",
+                        allowOverMusic = true,
+                        respectDnd = false
+                    )
+                }
+            }
         }
 
         fun injectSilentConversationContext(note: String) {
@@ -721,7 +766,8 @@ class JarvisConversationService : Service() {
     private suspend fun generateCurrentSystemPrompt(): String {
         val app = application as? JarvisApp ?: return ""
         return withContext(Dispatchers.IO) {
-            val memoryContext = app.memoryManager.getSystemPromptContext()
+            val memoryContext = app.memoryManager.getSystemPromptContext() +
+                "\n\n" + app.jarvisBrainEngine.buildLivePromptDirective()
             val favSong = app.memoryManager.resolveSongQuery("my favorite song")
             com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
                 personality = preferences.personality,
@@ -1001,6 +1047,9 @@ class JarvisConversationService : Service() {
                             val trimmed = textChunk.trim()
                             if (trimmed.isNotEmpty()) {
                                 com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(trimmed)
+                                serviceScope.launch(Dispatchers.IO) {
+                                    app.jarvisBrainEngine.analyzeTurn(trimmed)
+                                }
                                 val startsNewUserTurn = currentTurnUserText.isEmpty()
                                 val answeringTaskBlocker = startsNewUserTurn && isAutonomousTaskRunning && autonomousWaitingForUser
                                 if (answeringTaskBlocker) {
@@ -1529,7 +1578,12 @@ class JarvisConversationService : Service() {
                         override fun onError(message: String, isFatal: Boolean, errorCode: String?) {
                             Log.e("JarvisService", "GeminiLive onError: fatal=$isFatal, code=$errorCode, msg=$message")
                             updateNotification()
-                            serviceScope.launch { _events.emit(message) }
+                            val recovery = com.jarvis.assistant.nexus.brain.NexusErrorRecoveryEngine.diagnoseError(
+                                errorCode = errorCode,
+                                rawMessage = message,
+                                activeLanguage = preferences.language
+                            )
+                            serviceScope.launch { _events.emit("${recovery.localizedAdvice}") }
                             when (errorCode) {
                                 "API_KEY_INVALID" -> {
                                     _liveError.value = JarvisLiveError(
@@ -2514,14 +2568,134 @@ class JarvisConversationService : Service() {
                     "save_permanent_memory" -> {
                         val fact = args.optString("fact", "").trim()
                         val category = args.optString("category", "Notes").trim()
-                        val saved = if (fact.isNotBlank()) {
-                            app.memoryManager.savePermanentFact(fact, category)
+                        if (fact.isBlank()) {
+                            result.put("success", false)
+                            result.put("saved", false)
+                            result.put("message", "Empty fact.")
                         } else {
-                            false
+                            when (val outcome = app.nexusMemoryEngine.saveStructuredMemory(
+                                rawFact = fact,
+                                category = category,
+                                userConfirmed = false
+                            )) {
+                                is com.jarvis.assistant.nexus.memory.SaveMemoryOutcome.ConsentRequired -> {
+                                    result.put("success", false)
+                                    result.put("confirmation_required", true)
+                                    result.put("masked_preview", outcome.proposal.maskedPreview)
+                                    result.put("message", "SENSITIVE INFO DETECTED: Ask the user explicitly for confirmation before saving this (${outcome.proposal.maskedPreview}). If user approves, call nexus_manage_memory(action='confirm_pending', confirmed=true).")
+                                }
+                                is com.jarvis.assistant.nexus.memory.SaveMemoryOutcome.Saved -> {
+                                    result.put("success", true)
+                                    result.put("saved", true)
+                                    result.put("deduplicated", outcome.deduplicated)
+                                    result.put("message", if (outcome.deduplicated) "Updated existing similar memory." else "Committed to permanent Room memory.")
+                                }
+                                is com.jarvis.assistant.nexus.memory.SaveMemoryOutcome.Rejected -> {
+                                    result.put("success", false)
+                                    result.put("saved", false)
+                                    result.put("message", outcome.reason)
+                                }
+                            }
                         }
+                    }
+
+                    "nexus_recall_memory" -> {
+                        val query = args.optString("query", "").trim()
+                        val projectName = args.optString("project_name", "").trim()
+                        val retrieval = app.nexusMemoryEngine.retrieveRelevantContext(
+                            query = query,
+                            projectName = projectName.ifBlank { app.nexusMemoryEngine.activeProjectName },
+                            maxItems = 8
+                        )
                         result.put("success", true)
-                        result.put("saved", saved)
-                        result.put("message", if (saved) "Committed to permanent memory." else "Already remembered or empty.")
+                        result.put("offline_ready", retrieval.offlineReady)
+                        result.put("match_count", retrieval.relevantMemories.size)
+                        result.put("memories", org.json.JSONArray().apply {
+                            retrieval.relevantMemories.forEach { scored ->
+                                put(JSONObject().apply {
+                                    put("category", scored.memory.category)
+                                    put("project", scored.memory.projectName)
+                                    put("text", scored.memory.rawText)
+                                    put("importance", scored.memory.importanceScore)
+                                })
+                            }
+                        })
+                        result.put("summary_digest", retrieval.summaryDigest)
+                    }
+
+                    "nexus_manage_memory" -> {
+                        val action = args.optString("action", "save").trim().lowercase()
+                        val fact = args.optString("fact", "").trim()
+                        val category = args.optString("category", "Notes").trim()
+                        val projectName = args.optString("project_name", "").trim()
+                        val retentionPolicy = args.optString("retention_policy", com.jarvis.assistant.data.memory.MemoryEntity.RETENTION_PERMANENT).trim()
+                        val confirmed = args.optBoolean("confirmed", false)
+
+                        when (action) {
+                            "confirm_pending", "reject_pending" -> {
+                                val msg = app.nexusMemoryEngine.confirmPendingProposal(action == "confirm_pending" || confirmed)
+                                result.put("success", true)
+                                result.put("message", msg)
+                            }
+                            "summarize" -> {
+                                val summary = app.nexusMemoryEngine.summarizeAllMemories(projectName)
+                                result.put("success", true)
+                                result.put("summary", summary)
+                            }
+                            "delete" -> {
+                                val deleted = app.nexusMemoryEngine.forgetByKeyword(fact)
+                                result.put("success", deleted > 0)
+                                result.put("deleted_count", deleted)
+                                result.put("message", "Removed $deleted matching memory entries.")
+                            }
+                            else -> {
+                                when (val outcome = app.nexusMemoryEngine.saveStructuredMemory(
+                                    rawFact = fact,
+                                    category = category,
+                                    projectName = projectName,
+                                    retentionPolicy = retentionPolicy,
+                                    userConfirmed = confirmed
+                                )) {
+                                    is com.jarvis.assistant.nexus.memory.SaveMemoryOutcome.ConsentRequired -> {
+                                        result.put("success", false)
+                                        result.put("confirmation_required", true)
+                                        result.put("message", "Ask user permission before saving sensitive info (${outcome.proposal.maskedPreview}).")
+                                    }
+                                    is com.jarvis.assistant.nexus.memory.SaveMemoryOutcome.Saved -> {
+                                        result.put("success", true)
+                                        result.put("encrypted", outcome.encrypted)
+                                        result.put("deduplicated", outcome.deduplicated)
+                                        result.put("message", "Memory saved successfully.")
+                                    }
+                                    is com.jarvis.assistant.nexus.memory.SaveMemoryOutcome.Rejected -> {
+                                        result.put("success", false)
+                                        result.put("message", outcome.reason)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    "nexus_plan_task" -> {
+                        val goal = args.optString("goal", "").trim()
+                        val projectName = args.optString("project_name", "").trim()
+                        val analysis = app.jarvisBrainEngine.analyzeTurn(goal, explicitProjectName = projectName)
+                        val plan = analysis.executionPlan
+                        result.put("success", true)
+                        result.put("intent", analysis.intentType.name)
+                        result.put("active_project", analysis.extractedProjectName)
+                        result.put("step_count", plan?.steps?.size ?: 0)
+                        result.put("steps", org.json.JSONArray().apply {
+                            plan?.steps?.forEach { st ->
+                                put(JSONObject().apply {
+                                    put("order", st.order)
+                                    put("agent", st.agentRole.title)
+                                    put("tool", st.toolOrAction)
+                                    put("title", st.title)
+                                    put("sensitive", st.isSensitive)
+                                })
+                            }
+                        })
                     }
 
                     "set_volume" -> {
@@ -3572,6 +3746,9 @@ class JarvisConversationService : Service() {
         SpeechCoordinator.resetDedup()
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
         _isSessionOn.value = false
+        serviceScope.launch(Dispatchers.IO) {
+            (application as? JarvisApp)?.nexusMemoryEngine?.clearSessionScopedMemories()
+        }
         finalizeTurn()
 
 

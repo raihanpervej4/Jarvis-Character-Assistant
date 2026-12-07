@@ -12,6 +12,18 @@ interface MemoryDao {
     @Query("SELECT * FROM memories ORDER BY timestamp DESC")
     suspend fun getAllMemories(): List<MemoryEntity>
 
+    @Query("SELECT * FROM memories WHERE (expiresAt = 0 OR expiresAt > :nowMs) ORDER BY importanceScore DESC, timestamp DESC")
+    suspend fun getActiveMemories(nowMs: Long = System.currentTimeMillis()): List<MemoryEntity>
+
+    @Query("SELECT * FROM memories WHERE LOWER(projectName) = LOWER(:projectName) AND (expiresAt = 0 OR expiresAt > :nowMs) ORDER BY importanceScore DESC, timestamp DESC")
+    suspend fun getMemoriesByProject(projectName: String, nowMs: Long = System.currentTimeMillis()): List<MemoryEntity>
+
+    @Query("DELETE FROM memories WHERE expiresAt > 0 AND expiresAt <= :nowMs")
+    suspend fun deleteExpiredMemories(nowMs: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE memories SET lastAccessedAt = :nowMs, accessCount = accessCount + 1 WHERE id = :id")
+    suspend fun recordMemoryAccess(id: Long, nowMs: Long = System.currentTimeMillis())
+
     @Query("SELECT * FROM memories WHERE category = :category ORDER BY timestamp DESC")
     fun getMemoriesByCategoryFlow(category: String): Flow<List<MemoryEntity>>
 

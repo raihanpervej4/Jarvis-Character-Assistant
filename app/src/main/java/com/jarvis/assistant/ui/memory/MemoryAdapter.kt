@@ -28,8 +28,16 @@ class MemoryAdapter(
         RecyclerView.ViewHolder(binding.root) {
 
         fun bind(item: MemoryEntity) {
-            binding.tvMemoryFact.text = item.rawText
-            binding.tvMemoryDate.text = item.formattedDate
+            val projPrefix = if (item.projectName.isNotBlank()) "[${item.projectName}] " else ""
+            binding.tvMemoryFact.text = "$projPrefix${item.rawText}"
+            val policyLabel = when (item.retentionPolicy) {
+                MemoryEntity.RETENTION_EXPIRABLE_7D -> " • 7d"
+                MemoryEntity.RETENTION_EXPIRABLE_30D -> " • 30d"
+                MemoryEntity.RETENTION_SESSION_ONLY -> " • Session"
+                else -> ""
+            }
+            val lockLabel = if (item.isSensitive) " • Vault" else ""
+            binding.tvMemoryDate.text = "${item.formattedDate}$policyLabel$lockLabel"
             binding.tvMemoryCategory.text = item.category.uppercase()
 
             val context = binding.root.context
@@ -38,6 +46,8 @@ class MemoryAdapter(
                 MemoryEntity.CATEGORY_ROUTINES -> R.color.neon_blue
                 MemoryEntity.CATEGORY_PERSONAL -> R.color.purple_glow
                 MemoryEntity.CATEGORY_CONTACTS -> R.color.status_green
+                MemoryEntity.CATEGORY_PROJECT -> R.color.primary_cyan
+                MemoryEntity.CATEGORY_SECURE -> R.color.status_amber
                 else -> R.color.status_amber
             }
             val color = ContextCompat.getColor(context, colorRes)
