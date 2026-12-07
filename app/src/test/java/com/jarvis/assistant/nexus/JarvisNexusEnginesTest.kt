@@ -1,5 +1,7 @@
 package com.jarvis.assistant.nexus
 
+import com.jarvis.assistant.automation.command.CommandParser
+import com.jarvis.assistant.automation.command.JarvisCommand
 import com.jarvis.assistant.data.memory.MemoryEntity
 import com.jarvis.assistant.data.model.ChatTurn
 import com.jarvis.assistant.nexus.brain.ConfirmationDecision
@@ -202,5 +204,22 @@ class JarvisNexusEnginesTest {
         val bnRec = NexusErrorRecoveryEngine.diagnoseError("NETWORK_UNAVAILABLE", "timeout", "Bengali")
         assertTrue(bnRec.canFallbackOffline)
         assertTrue(bnRec.localizedAdvice.contains("অফলাইন"))
+    }
+
+    @Test
+    fun sheruBhaiSongCommand_matchesBengaliHindiAndEnglishVariants() {
+        val phrases = listOf(
+            "Sheru bhai er song lagao",
+            "sheru bhai ka gana lagao",
+            "play Sheru bhai song",
+            "Hey Jarvis Sheru bhai er gaan chalao"
+        )
+        for (phrase in phrases) {
+            val parsed = CommandParser.parse(phrase)
+            val cmd = parsed.command
+            assertTrue("Expected SingStageSong for '$phrase'", cmd is JarvisCommand.SingStageSong)
+            assertEquals("sheru_bhai", (cmd as JarvisCommand.SingStageSong).trackName)
+            assertFalse(cmd.stop)
+        }
     }
 }

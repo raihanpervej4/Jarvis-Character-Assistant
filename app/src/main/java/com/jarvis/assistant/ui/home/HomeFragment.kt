@@ -259,6 +259,19 @@ class HomeFragment : Fragment() {
                 }
 
                 launch {
+                    com.jarvis.assistant.audio.StageSongPlayer.activeTrack.collect { track ->
+                        if (track == com.jarvis.assistant.audio.StageSongTrack.SHERU_BHAI) {
+                            binding.avatarCharacterView.setStageVideoOverlay(
+                                rawResId = track.rawResId,
+                                startPositionMs = com.jarvis.assistant.audio.StageSongPlayer.currentPositionMs()
+                            )
+                        } else {
+                            binding.avatarCharacterView.setStageVideoOverlay(null)
+                        }
+                    }
+                }
+
+                launch {
                     CharacterStateEngine.engineState.collect { st ->
                         binding.avatarCharacterView.setEngineState(st)
                     }

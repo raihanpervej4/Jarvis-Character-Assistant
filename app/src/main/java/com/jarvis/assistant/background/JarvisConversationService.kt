@@ -266,19 +266,22 @@ class JarvisConversationService : Service() {
             } else {
                 kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
                     val brainResult = app.jarvisBrainEngine.processTurn(clean, allowRemoteGemini = true)
+                    val isSongPlaying = com.jarvis.assistant.audio.StageSongPlayer.isPlaying()
                     val reply = brainResult.replyText.ifBlank {
-                        "मैं अभी ऑफलाइन हूं। कृपया Gemini API Key और इंटरनेट जांचें।"
+                        if (isSongPlaying) "Playing stage song..." else "मैं अभी ऑफलाइन हूं। कृपया Gemini API Key और इंटरनेट जांचें।"
                     }
                     app.chatRepository.addTurn(clean, reply)
                     app.memoryManager.addShortTermTurn(clean, reply)
-                    com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
-                        context = app,
-                        utteranceId = "nexus_chat_${System.currentTimeMillis()}",
-                        text = reply,
-                        languageCode = "hi",
-                        allowOverMusic = true,
-                        respectDnd = false
-                    )
+                    if (!isSongPlaying) {
+                        com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                            context = app,
+                            utteranceId = "nexus_chat_${System.currentTimeMillis()}",
+                            text = reply,
+                            languageCode = "hi",
+                            allowOverMusic = true,
+                            respectDnd = false
+                        )
+                    }
                 }
             }
         }
@@ -2733,14 +2736,25 @@ class JarvisConversationService : Service() {
 
                     "sing_stage_song" -> {
                         val action = args.optString("action", "play").trim().lowercase()
+                        val rawTrack = args.optString("track", "").trim().lowercase()
                         if (action == "stop") {
                             com.jarvis.assistant.audio.StageSongPlayer.stop()
                             result.put("success", true)
-                            result.put("message", "Stopped the live-stage song.")
+                            result.put("message", "Stopped the stage song.")
                         } else {
-                            com.jarvis.assistant.audio.StageSongPlayer.play(this@JarvisConversationService)
+                            val currentUtt = currentTurnUserText.toString().lowercase(Locale.ROOT)
+                            val useSheru = rawTrack.contains("sheru") ||
+                                currentUtt.contains("sheru") ||
+                                (rawTrack.isBlank() && preferences.selectedLiveCharacterId == "character_07")
+                            val track = if (useSheru) {
+                                com.jarvis.assistant.audio.StageSongTrack.SHERU_BHAI
+                            } else {
+                                com.jarvis.assistant.audio.StageSongTrack.RICHA
+                            }
+                            com.jarvis.assistant.audio.StageSongPlayer.play(this@JarvisConversationService, track = track)
                             result.put("success", true)
-                            result.put("message", "Stage singing started. Stay silent now so the user can listen to the full song clearly without interruption.")
+                            result.put("track", track.name)
+                            result.put("message", "${track.displayTitle} started. Stay silent now so the user can listen cleanly without interruption.")
                         }
                     }
 

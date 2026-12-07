@@ -50,6 +50,7 @@ class LiveCharacterStageView @JvmOverloads constructor(
     private var currentTemplate: CharacterTemplate? = null
     private var currentCustom: CharacterCustomization = CharacterCustomization()
     private var isPaused = false
+    private var stageSongVideoResId: Int? = null
 
     init {
         clipChildren = false
@@ -71,20 +72,42 @@ class LiveCharacterStageView @JvmOverloads constructor(
         currentTemplate = template
         currentCustom = template.customization
 
-        val isVideo = template.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO
+        val isVideo = stageSongVideoResId != null || template.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO
         avatarView.setSpriteDrawingEnabled(!isVideo)
         avatarView.setTemplate(template, forceReloadBitmap = forceReload)
 
         if (isVideo) {
             videoView.visibility = View.VISIBLE
             if (!isSameVideo && videoView.isAvailable && videoSurface != null) {
-                startVideoPlayback(template)
+                val resId = stageSongVideoResId
+                if (resId != null) startRawVideoPlayback(resId) else startVideoPlayback(template)
             } else {
                 applyVideoTransform()
             }
         } else {
             releaseMediaPlayer()
             videoView.visibility = View.GONE
+        }
+    }
+
+    fun setStageVideoOverlay(rawResId: Int?, startPositionMs: Int = 0) {
+        if (stageSongVideoResId == rawResId) return
+        stageSongVideoResId = rawResId
+        if (rawResId != null) {
+            avatarView.setSpriteDrawingEnabled(false)
+            videoView.visibility = View.VISIBLE
+            if (videoView.isAvailable && videoSurface != null) {
+                startRawVideoPlayback(rawResId, startPositionMs)
+            }
+        } else {
+            val tpl = currentTemplate
+            if (tpl != null) {
+                setTemplate(tpl, forceReload = true)
+            } else {
+                releaseMediaPlayer()
+                videoView.visibility = View.GONE
+                avatarView.setSpriteDrawingEnabled(true)
+            }
         }
     }
 
@@ -138,6 +161,35 @@ class LiveCharacterStageView @JvmOverloads constructor(
             else if (!paused && !mp.isPlaying && currentTemplate?.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO) {
                 mp.start()
             }
+        }
+    }
+
+    private fun startRawVideoPlayback(rawResId: Int, seekMs: Int = 0) {
+        releaseMediaPlayer()
+        val surface = videoSurface ?: return
+        try {
+            val mp = MediaPlayer()
+            context.resources.openRawResourceFd(rawResId).use { afd ->
+                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            }
+            mp.setSurface(surface)
+            mp.isLooping = true
+            mp.setVolume(0f, 0f)
+            mp.setOnVideoSizeChangedListener { _, vw, vh ->
+                videoWidth = vw
+                videoHeight = vh
+                applyVideoTransform()
+            }
+            mp.setOnPreparedListener { player ->
+                if (seekMs > 0) runCatching { player.seekTo(seekMs) }
+                if (!isPaused) player.start()
+            }
+            mp.prepareAsync()
+            mediaPlayer = mp
+        } catch (_: Throwable) {
+            stageSongVideoResId = null
+            videoView.visibility = View.GONE
+            avatarView.setSpriteDrawingEnabled(true)
         }
     }
 
@@ -210,6 +262,11 @@ class LiveCharacterStageView @JvmOverloads constructor(
 
     override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
         videoSurface = Surface(st)
+        val rawRes = stageSongVideoResId
+        if (rawRes != null) {
+            startRawVideoPlayback(rawRes)
+            return
+        }
         currentTemplate?.let {
             if (it.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO) {
                 startVideoPlayback(it)

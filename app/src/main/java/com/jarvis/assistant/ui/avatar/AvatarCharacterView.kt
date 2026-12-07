@@ -587,18 +587,18 @@ class AvatarCharacterView @JvmOverloads constructor(
         }.coerceIn(0f, 1.6f)
 
         val tgtTilt = stateScale * when (state) {
-            AvatarState.SPEAKING -> 1.5f * sin(t * 2.1f) + 2.0f * smoothBass * sin(t * 5.2f)
+            AvatarState.SPEAKING -> 1.6f * sin(t * 2.1f) + 2.0f * smoothBass * sin(t * 5.2f)
             AvatarState.LISTENING -> 2.4f * sin(t * 0.75f) + 1.4f
             AvatarState.THINKING -> -2.8f + 1.0f * sin(t * 1.2f)
-            AvatarState.IDLE -> 0.9f * sin(t * 0.65f)
+            AvatarState.IDLE -> 1.55f * sin(t * 0.62f) + 0.55f * sin(t * 1.13f)
         }
         val tgtShiftX = stateScale * when (state) {
-            AvatarState.SPEAKING -> (0.85f * sin(t * 1.45f) + 0.75f * smoothMid * sin(t * 3.8f)) * (layoutW * 0.0028f)
-            AvatarState.LISTENING -> 0.55f * sin(t * 0.75f) * (layoutW * 0.0022f)
-            else -> 0.42f * sin(t * 0.55f) * (layoutW * 0.0018f)
+            AvatarState.SPEAKING -> (0.95f * sin(t * 1.45f) + 0.75f * smoothMid * sin(t * 3.8f)) * (layoutW * 0.0032f)
+            AvatarState.LISTENING -> 0.75f * sin(t * 0.75f) * (layoutW * 0.0028f)
+            else -> (0.85f * sin(t * 0.58f) + 0.35f * sin(t * 1.07f)) * (layoutW * 0.0032f)
         }
-        val breathPhase = sin(t * (if (isSpeaking) 1.85f else 1.45f))
-        val tgtShiftY = stateScale * (breathPhase * (if (isSpeaking) 1.55f else 1.15f) - (if (isSpeaking) smoothBass * 2.3f else 0f)) * (layoutH * 0.0011f)
+        val breathPhase = sin(t * (if (isSpeaking) 1.85f else 1.38f))
+        val tgtShiftY = stateScale * (breathPhase * (if (isSpeaking) 1.65f else 1.35f) - (if (isSpeaking) smoothBass * 2.3f else 0f)) * (layoutH * 0.0012f)
 
         headTiltDeg += (tgtTilt - headTiltDeg) * min(1f, rawDt * 7.5f)
         headShiftX += (tgtShiftX - headShiftX) * min(1f, rawDt * 7.5f)
@@ -637,15 +637,18 @@ class AvatarCharacterView @JvmOverloads constructor(
         val speakBoost = (if (state == AvatarState.SPEAKING) 1f + smoothAmp * 0.45f else 1f) * stateScale
         val hairOn = capabilities.supportsHairPhysics && customization.hairPhysicsEnabled
         val clothOn = capabilities.supportsClothPhysics && customization.clothPhysicsEnabled
+        // Natural standing breeze gust so hair/mane & clothes sway organically even when standing idle
+        val windGust = (0.78f + 0.34f * sin(t * 0.48f) + 0.16f * cos(t * 0.93f))
 
         var idx = 0
         for (r in 0..MESH_ROWS) {
             val fy = r.toFloat() / MESH_ROWS
+            val footPin = 1f - smoothStep(0.86f, 0.96f, fy)
             val headWeight = 1f - smoothStep(neckY - 0.02f, neckY + 0.025f, fy)
-            val upperBodyWeight = smoothStep(neckY - 0.02f, neckY + 0.055f, fy) * (1f - smoothStep(0.62f, 0.85f, fy))
-            val hairWeightY = smoothStep(0.015f, 0.055f, fy) * (1f - smoothStep(neckY - 0.01f, neckY + 0.04f, fy))
-            val coatWeightY = smoothStep(neckY - 0.03f, neckY + 0.06f, fy) * (1f - smoothStep(0.76f, 0.84f, fy))
-            val coatLengthFactor = 0.28f + 0.72f * smoothStep(neckY, 0.78f, fy)
+            val upperBodyWeight = smoothStep(neckY - 0.02f, neckY + 0.055f, fy) * (1f - smoothStep(0.68f, 0.90f, fy)) * footPin
+            val hairWeightY = smoothStep(0.010f, 0.048f, fy) * (1f - smoothStep(neckY + 0.02f, neckY + 0.095f, fy))
+            val coatWeightY = smoothStep(neckY - 0.02f, neckY + 0.055f, fy) * footPin
+            val coatLengthFactor = 0.32f + 0.68f * smoothStep(neckY, 0.80f, fy)
 
             for (c in 0..MESH_COLS) {
                 val fx = c.toFloat() / MESH_COLS
@@ -654,6 +657,11 @@ class AvatarCharacterView @JvmOverloads constructor(
 
                 var dx = 0f
                 var dy = 0f
+
+                // Natural standing weight-shift & posture sway anchored cleanly at the shoes
+                val stanceSway = (sin(t * 0.70f) * 0.70f + sin(t * 1.16f) * 0.30f) *
+                    (w * 0.0052f) * (1f - fy * 0.85f) * footPin * stateScale
+                dx += stanceSway
 
                 if (headWeight > 0.001f) {
                     val rx = bx - pivotX
@@ -666,34 +674,34 @@ class AvatarCharacterView @JvmOverloads constructor(
 
                 if (upperBodyWeight > 0.001f) {
                     val distFromSpine = fx - spineX
-                    val swayX = sin(t * 0.85f) * (w * 0.0045f) * speakBoost
-                    val chestExpandX = distFromSpine * breathPhase * (w * 0.0065f) * stateScale
-                    val shoulderLiftY = -breathPhase * (h * 0.0022f) * (if (state == AvatarState.SPEAKING) 1.25f else 1f) * stateScale
+                    val swayX = sin(t * 0.85f) * (w * 0.0052f) * speakBoost
+                    val chestExpandX = distFromSpine * breathPhase * (w * 0.0078f) * stateScale
+                    val shoulderLiftY = -breathPhase * (h * 0.0026f) * (if (state == AvatarState.SPEAKING) 1.25f else 1f) * stateScale
                     dx += (swayX + chestExpandX) * upperBodyWeight
                     dy += shoulderLiftY * upperBodyWeight
                 }
 
                 if (hairOn && hairWeightY > 0.001f) {
                     val faceDist = abs(fx - spineX)
-                    val hairEdge = smoothStep(0.042f, 0.115f, faceDist)
+                    val hairEdge = smoothStep(0.036f, 0.115f, faceDist)
                     if (hairEdge > 0.001f) {
-                        val tipBoost = 0.45f + 0.55f * smoothStep(0.06f, neckY, fy)
-                        val breeze = (sin(t * 1.45f + fy * 11.5f + fx * 4.2f) * 0.68f +
-                            sin(t * 2.55f + fy * 17.0f) * 0.32f) * speakBoost
-                        dx += breeze * (w * 0.0075f) * hairWeightY * hairEdge * tipBoost
-                        dy += cos(t * 1.3f + fx * 8f) * (h * 0.0015f) * hairWeightY * hairEdge
+                        val tipBoost = 0.45f + 0.55f * smoothStep(0.05f, neckY + 0.04f, fy)
+                        val breeze = (sin(t * 1.48f + fy * 11.5f + fx * 4.2f) * 0.68f +
+                            sin(t * 2.55f + fy * 17.0f) * 0.32f) * speakBoost * windGust
+                        dx += breeze * (w * 0.0135f) * hairWeightY * hairEdge * tipBoost
+                        dy += cos(t * 1.35f + fx * 8f) * (h * 0.0024f) * hairWeightY * hairEdge * windGust
                     }
                 }
 
                 if (clothOn && coatWeightY > 0.001f) {
                     val distFromSpine = abs(fx - spineX)
                     val side = if (fx < spineX) -1f else 1f
-                    val fabricEdge = smoothStep(0.11f, 0.25f, distFromSpine)
+                    val fabricEdge = smoothStep(0.065f, 0.21f, distFromSpine)
                     if (fabricEdge > 0.001f) {
-                        val wave = sin(t * 1.18f + fy * 5.2f + fx * 3.5f) * 0.70f +
-                            sin(t * 2.05f + fy * 8.8f - side * 0.7f) * 0.30f
-                        dx += wave * (w * 0.017f) * coatWeightY * coatLengthFactor * fabricEdge * speakBoost
-                        dy += sin(t * 1.05f + fx * 9.0f + fy * 3.0f) * (h * 0.0032f) * coatWeightY * fabricEdge
+                        val wave = (sin(t * 1.24f + fy * 5.6f + fx * 3.8f) * 0.68f +
+                            sin(t * 2.12f + fy * 9.2f - side * 0.7f) * 0.32f) * windGust
+                        dx += wave * (w * 0.021f) * coatWeightY * coatLengthFactor * fabricEdge * speakBoost
+                        dy += sin(t * 1.12f + fx * 9.0f + fy * 3.0f) * (h * 0.0040f) * coatWeightY * fabricEdge * windGust
                     }
                 }
 

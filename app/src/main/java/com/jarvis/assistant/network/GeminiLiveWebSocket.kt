@@ -599,13 +599,17 @@ class GeminiLiveWebSocket(
                         // 14b. sing_stage_song
                         put(JSONObject().apply {
                             put("name", "sing_stage_song")
-                            put("description", "Plays or stops your real live-stage singing performance in Richa's melodic concert voice with stage hall reverb. ALWAYS call this tool with action='play' whenever the user asks you to sing a song ('sing a song', 'gana sunao', 'gana gao', 'ekta gaan shonao', 'gaan gao', 'গান শোনাও', 'গান গাও', 'গান বলো', 'apni aawaz me gana sunao', 'stage pe gana sunao'), and stay silent so the user can enjoy the singing. Call action='stop' if they ask to stop singing.")
+                            put("description", "Plays or stops bundled stage songs or the Sheru Bhai video song. ALWAYS call sing_stage_song(action='play', track='sheru_bhai') whenever the user says 'Sheru bhai er song lagao', 'Sheru bhai ka gana lagao', 'play Sheru bhai song', or asks for Sheru Bhai's song. For general singing requests ('sing a song', 'gana sunao'), call action='play', track='richa' (or 'sheru_bhai' when Sheru Bhai character is active), and stay silent while the song plays.")
                             put("parameters", JSONObject().apply {
                                 put("type", "OBJECT")
                                 put("properties", JSONObject().apply {
                                     put("action", JSONObject().apply {
                                         put("type", "STRING")
-                                        put("description", "'play' to start the live-stage singing performance, or 'stop' to stop it.")
+                                        put("description", "'play' to start the song, or 'stop' to stop it.")
+                                    })
+                                    put("track", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional track: 'sheru_bhai' for Sheru Bhai's bundled video song, or 'richa' (default) for Richa's live-stage song.")
                                     })
                                 })
                                 put("required", JSONArray().put("action"))

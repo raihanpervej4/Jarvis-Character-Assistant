@@ -207,8 +207,9 @@ class ChatFragment : Fragment() {
                 JarvisApp.instance.jarvisBrainEngine.processTurn(text, allowRemoteGemini = true)
             }
             val app = JarvisApp.instance
+            val isSongPlaying = com.jarvis.assistant.audio.StageSongPlayer.isPlaying()
             val reply = brainResult.replyText.ifBlank {
-                "मैं सुन रहा हूं, बताइए मैं आपकी क्या मदद करूं?"
+                if (isSongPlaying) "Playing Sheru Bhai / Stage song..." else "मैं सुन रहा हूं, बताइए मैं आपकी क्या मदद करूं?"
             }
             app.chatRepository.addTurn(text, reply)
             app.memoryManager.addShortTermTurn(text, reply)
@@ -219,14 +220,16 @@ class ChatFragment : Fragment() {
                     "JARVIS NEXUS • Brain & Memory Active"
                 }
             }
-            IndianFemaleVoiceSpeaker.speak(
-                context = appCtx,
-                utteranceId = "nexus_chat_${System.currentTimeMillis()}",
-                text = reply,
-                languageCode = "hi",
-                allowOverMusic = true,
-                respectDnd = false
-            )
+            if (!isSongPlaying) {
+                IndianFemaleVoiceSpeaker.speak(
+                    context = appCtx,
+                    utteranceId = "nexus_chat_${System.currentTimeMillis()}",
+                    text = reply,
+                    languageCode = "hi",
+                    allowOverMusic = true,
+                    respectDnd = false
+                )
+            }
         }
     }
 

@@ -158,7 +158,14 @@ class CommandExecutor(
                     com.jarvis.assistant.audio.StageSongPlayer.stop()
                     "Stopped singing."
                 } else {
-                    com.jarvis.assistant.audio.StageSongPlayer.play(app)
+                    val useSheru = command.trackName.equals("sheru_bhai", ignoreCase = true) ||
+                        (command.trackName.isBlank() && app.preferences.selectedLiveCharacterId == "character_07")
+                    val track = if (useSheru) {
+                        com.jarvis.assistant.audio.StageSongTrack.SHERU_BHAI
+                    } else {
+                        com.jarvis.assistant.audio.StageSongTrack.RICHA
+                    }
+                    com.jarvis.assistant.audio.StageSongPlayer.play(app, track = track)
                     ""
                 }
             }

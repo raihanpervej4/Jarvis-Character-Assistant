@@ -53,7 +53,8 @@ sealed class JarvisCommand {
     ) : JarvisCommand()
     object OpenLiveCameraVision : JarvisCommand()
     data class SingStageSong(
-        val stop: Boolean = false
+        val stop: Boolean = false,
+        val trackName: String = ""
     ) : JarvisCommand()
     data class ChangeLanguage(
         val language: String

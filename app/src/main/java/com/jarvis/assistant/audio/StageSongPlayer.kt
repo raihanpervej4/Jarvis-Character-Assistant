@@ -8,10 +8,19 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.jarvis.assistant.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class StageSongTrack(val rawResId: Int, val displayTitle: String, val useReverb: Boolean) {
+    RICHA(R.raw.stage_song_richa, "Richa Stage Song", useReverb = true),
+    SHERU_BHAI(R.raw.sheru_bhai_song, "Sheru Bhai Song", useReverb = false)
+}
 
 /**
- * Plays the bundled real-stage singing performance ([R.raw.stage_song_richa])
- * with concert-hall reverb and a clean fade-out before the outro.
+ * Plays bundled real-stage singing / character music video tracks:
+ * - [StageSongTrack.RICHA] ([R.raw.stage_song_richa]) with concert-hall reverb
+ * - [StageSongTrack.SHERU_BHAI] ([R.raw.sheru_bhai_song]) with live stage video feed sync
  */
 object StageSongPlayer {
 
@@ -23,17 +32,27 @@ object StageSongPlayer {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val fadeOutRunnable = Runnable { fadeOutAndStop() }
 
+    private val _activeTrack = MutableStateFlow<StageSongTrack?>(null)
+    val activeTrack: StateFlow<StageSongTrack?> = _activeTrack.asStateFlow()
+
     @Synchronized
     fun isPlaying(): Boolean = mediaPlayer?.isPlaying == true
 
     @Synchronized
-    fun play(context: Context, onComplete: (() -> Unit)? = null) {
+    fun currentPositionMs(): Int = runCatching { mediaPlayer?.currentPosition ?: 0 }.getOrDefault(0)
+
+    @Synchronized
+    fun play(
+        context: Context,
+        track: StageSongTrack = StageSongTrack.RICHA,
+        onComplete: (() -> Unit)? = null
+    ) {
         stop()
         SpeechCoordinator.stopAll()
         try {
             val appCtx = context.applicationContext
-            val player = MediaPlayer.create(appCtx, R.raw.stage_song_richa) ?: run {
-                Log.w(TAG, "Failed to create MediaPlayer for R.raw.stage_song_richa")
+            val player = MediaPlayer.create(appCtx, track.rawResId) ?: run {
+                Log.w(TAG, "Failed to create MediaPlayer for ${track.displayTitle}")
                 return
             }
             player.setAudioAttributes(
@@ -44,16 +63,17 @@ object StageSongPlayer {
             )
             player.setVolume(1.0f, 1.0f)
 
-            // Attach subtle concert hall reverb for authentic live-stage acoustics.
-            try {
-                val reverb = PresetReverb(0, player.audioSessionId)
-                reverb.preset = PresetReverb.PRESET_LARGEHALL
-                reverb.enabled = true
-                player.attachAuxEffect(reverb.id)
-                player.setAuxEffectSendLevel(0.45f)
-                presetReverb = reverb
-            } catch (e: Exception) {
-                Log.d(TAG, "PresetReverb unavailable on this device: ${e.message}")
+            if (track.useReverb) {
+                try {
+                    val reverb = PresetReverb(0, player.audioSessionId)
+                    reverb.preset = PresetReverb.PRESET_LARGEHALL
+                    reverb.enabled = true
+                    player.attachAuxEffect(reverb.id)
+                    player.setAuxEffectSendLevel(0.45f)
+                    presetReverb = reverb
+                } catch (e: Exception) {
+                    Log.d(TAG, "PresetReverb unavailable on this device: ${e.message}")
+                }
             }
 
             player.setOnCompletionListener {
@@ -67,8 +87,11 @@ object StageSongPlayer {
             }
 
             mediaPlayer = player
+            _activeTrack.value = track
             player.start()
-            mainHandler.postDelayed(fadeOutRunnable, CLEAN_STOP_MS)
+            if (track == StageSongTrack.RICHA) {
+                mainHandler.postDelayed(fadeOutRunnable, CLEAN_STOP_MS)
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to play stage song: ${e.message}", e)
             stop()
@@ -100,6 +123,7 @@ object StageSongPlayer {
     @Synchronized
     fun stop() {
         mainHandler.removeCallbacksAndMessages(null)
+        _activeTrack.value = null
         try {
             presetReverb?.enabled = false
             presetReverb?.release()
