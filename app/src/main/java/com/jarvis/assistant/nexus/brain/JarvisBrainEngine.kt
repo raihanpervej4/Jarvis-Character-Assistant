@@ -258,7 +258,8 @@ class JarvisBrainEngine(
                     analysis = analysis
                 )
             } else if (commandExecutor != null) {
-                val execResult = runCatching { commandExecutor.execute(cmd) }.getOrElse { err ->
+                val executor = commandExecutor
+                val execResult = runCatching { executor.execute(cmd) }.getOrElse { err ->
                     val recovery = NexusErrorRecoveryEngine.diagnoseError("TOOL_ERROR", err.message.orEmpty(), activeLang)
                     return@withContext BrainExecutionResult(
                         handledLocally = true,
@@ -356,8 +357,9 @@ $planNote
     private suspend fun executeConfirmedUtterance(rawUtterance: String): String {
         val parsed = CommandParser.parse(rawUtterance, isAwaitingConfirmation = true, isAwaitingDisambiguation = false)
         val cmd = parsed.command
-        if (cmd != null && commandExecutor != null) {
-            return runCatching { commandExecutor.execute(cmd) }
+        val executor = commandExecutor
+        if (cmd != null && executor != null) {
+            return runCatching { executor.execute(cmd) }
                 .getOrElse { err ->
                     Log.w(TAG, "Confirmed action execution failed: ${err.message}")
                     NexusErrorRecoveryEngine.diagnoseError("TOOL_ERROR", err.message.orEmpty(), preferences.language).localizedAdvice
