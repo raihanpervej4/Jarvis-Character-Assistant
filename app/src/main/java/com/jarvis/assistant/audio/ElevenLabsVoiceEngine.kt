@@ -8,10 +8,13 @@ import android.media.MediaPlayer
 import android.os.Build
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.R
+import com.jarvis.assistant.character.CharacterExpression
 import com.jarvis.assistant.character.CharacterStateEngine
 import com.jarvis.assistant.character.VisemeLipSyncEngine
 import com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -86,8 +89,18 @@ object ElevenLabsVoiceEngine {
 
     private const val FREE_FALLBACK_VOICE_ID = "EXAVITQu4vr4xnSDxMaL" // Sarah (verified Free Plan)
     private const val FREE_MALE_FALLBACK_VOICE_ID = "ErXwobaYiN019PkySvjV" // Antoni (Warm Male • Free Plan)
+    const val EMOTIONAL_CRYING_VOICE_ID = "CoQByuTrT9gbKYx6QFL6" // Anika – Warm & Intimate Expressive Female
+    const val EMOTIONAL_CRYING_VOICE_NAME = "Emotional Female – Crying Voice"
+
+    data class ElevenLabsProsody(
+        val stability: Double,
+        val similarityBoost: Double,
+        val style: Double,
+        val speed: Double
+    )
 
     val BUILTIN_FREE_PRESETS: List<ElevenLabsVoiceItem> = listOf(
+        ElevenLabsVoiceItem(EMOTIONAL_CRYING_VOICE_ID, "$EMOTIONAL_CRYING_VOICE_NAME (Anika • Expressive)", "emotional"),
         ElevenLabsVoiceItem("EXAVITQu4vr4xnSDxMaL", "Sarah (Sweet Female • Free Plan)", "premade"),
         ElevenLabsVoiceItem("9BWtsMINqrJLrRacOk9x", "Aria (Expressive Female • Free Plan)", "premade"),
         ElevenLabsVoiceItem("21m00Tcm4TlvDq8ikWAM", "Rachel (Calm Female • Free Plan)", "premade"),
@@ -96,6 +109,98 @@ object ElevenLabsVoiceEngine {
         ElevenLabsVoiceItem("ErXwobaYiN019PkySvjV", "Antoni (Warm Male • Free Plan)", "premade"),
         ElevenLabsVoiceItem("IKne3meq5aSn9XLyUdCD", "Charlie (Casual Male • Free Plan)", "premade")
     )
+
+    fun prosodyForContext(personality: String, isEmotionalCrying: Boolean): ElevenLabsProsody {
+        if (isEmotionalCrying) {
+            return ElevenLabsProsody(
+                stability = 0.14,       // subtle trembling, shaky emotional delivery
+                similarityBoost = 0.78,
+                style = 0.92,           // deeply expressive tearful cadence
+                speed = 0.88            // soft conversational pacing with natural sighs
+            )
+        }
+        return when (personality) {
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF -> ElevenLabsProsody(0.24, 0.80, 0.78, 1.0)
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND -> ElevenLabsProsody(0.24, 0.85, 0.65, 0.96)
+            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND -> ElevenLabsProsody(0.30, 0.82, 0.62, 1.0)
+            else -> ElevenLabsProsody(0.42, 0.78, 0.32, 1.0)
+        }
+    }
+
+    /**
+     * Shapes spoken dialogue with gentle breathing/hesitation pauses when
+     * `Emotional Female – Crying Voice` is active while leaving facts untouched.
+     */
+    fun shapeEmotionalCryingText(text: String): String {
+        val clean = text.trim()
+        if (clean.isEmpty()) return clean
+        return clean
+            .replace(Regex("(?<=[^.])\\.\\s+"), "... ")
+            .replace(Regex(",\\s+"), "... ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    /**
+     * Resolves an existing Anika / Emotional Crying Voice from the ElevenLabs account,
+     * clones the bundled reference audio via Instant Voice Cloning (`POST /v1/voices/add`)
+     * if permitted by the account plan, or returns [EMOTIONAL_CRYING_VOICE_ID].
+     */
+    fun resolveOrCloneEmotionalCryingVoice(context: Context, apiKey: String): String {
+        val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
+        val cached = prefs?.elevenLabsCryingClonedVoiceId.orEmpty()
+        if (cached.isNotBlank()) return cached
+
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) return EMOTIONAL_CRYING_VOICE_ID
+
+        fetchAccountVoices(cleanKey).getOrNull()?.let { voices ->
+            val match = voices.firstOrNull {
+                it.name.contains("crying", ignoreCase = true) ||
+                    it.name.contains("anika", ignoreCase = true) ||
+                    it.voiceId.equals(EMOTIONAL_CRYING_VOICE_ID, ignoreCase = true)
+            }
+            if (match != null) {
+                prefs?.elevenLabsCryingClonedVoiceId = match.voiceId
+                return match.voiceId
+            }
+        }
+
+        // Attempt Instant Voice Cloning from the bundled reference audio sample
+        val clonedId = runCatching {
+            val sampleBytes = context.applicationContext.resources
+                .openRawResource(R.raw.voice_preview_emotional_crying)
+                .use { it.readBytes() }
+            if (sampleBytes.isEmpty()) return@runCatching ""
+            val body = MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("name", EMOTIONAL_CRYING_VOICE_NAME)
+                .addFormDataPart("description", "Expressive emotional crying Hindi/English female voice referenced from Anika")
+                .addFormDataPart(
+                    "files",
+                    "anika_emotional_reference.mp3",
+                    sampleBytes.toRequestBody("audio/mpeg".toMediaType())
+                )
+                .build()
+            val req = Request.Builder()
+                .url("$BASE_URL/voices/add")
+                .post(body)
+                .addHeader("xi-api-key", cleanKey)
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val raw = resp.body?.string().orEmpty()
+                    JSONObject(raw).optString("voice_id", "").trim()
+                } else ""
+            }
+        }.getOrDefault("")
+
+        if (clonedId.isNotBlank()) {
+            prefs?.elevenLabsCryingClonedVoiceId = clonedId
+            return clonedId
+        }
+        return EMOTIONAL_CRYING_VOICE_ID
+    }
 
     fun fetchAccountVoices(apiKey: String): Result<List<ElevenLabsVoiceItem>> {
         val cleanKey = apiKey.trim()
@@ -168,28 +273,35 @@ object ElevenLabsVoiceEngine {
         activeRequestCount.incrementAndGet()
         return try {
             synchronized(speakSerializeLock) {
-                val voiceId = prefs.elevenLabsVoiceId.trim()
                 val apiKey = prefs.elevenLabsApiKey.trim()
+                val isEmotionalCrying = prefs.isEmotionalCryingVoiceSelected ||
+                    prefs.elevenLabsVoiceId.trim().equals(EMOTIONAL_CRYING_VOICE_ID, ignoreCase = true)
+                val voiceId = if (isEmotionalCrying) {
+                    resolveOrCloneEmotionalCryingVoice(ctx, apiKey)
+                } else {
+                    prefs.elevenLabsVoiceId.trim()
+                }
                 val modelId = prefs.elevenLabsModelId.trim().ifBlank { "eleven_multilingual_v2" }
+                val effectiveText = if (isEmotionalCrying) shapeEmotionalCryingText(text) else text
 
                 var mp3File = synthesizeWithTransientRetry(
                     context = ctx,
-                    text = text,
+                    text = effectiveText,
                     apiKey = apiKey,
                     voiceId = voiceId,
                     modelId = modelId
                 )
-                // If selected library/custom voice requires paid plan (HTTP 402), auto-fallback to verified Free preset matching persona gender
+                // If selected library/custom voice requires paid plan (HTTP 402/404), auto-fallback to verified Free preset matching persona gender
                 val fallbackPresetId = if (isMalePersonality(prefs.personality)) {
                     FREE_MALE_FALLBACK_VOICE_ID
                 } else {
                     FREE_FALLBACK_VOICE_ID
                 }
-                if (mp3File == null && lastErrorCode == 402 && !voiceId.equals(fallbackPresetId, ignoreCase = true)) {
-                    Log.w(TAG, "Voice $voiceId returned HTTP 402; retrying seamlessly with Free Plan preset ($fallbackPresetId)")
+                if (mp3File == null && (lastErrorCode == 402 || lastErrorCode == 404) && !voiceId.equals(fallbackPresetId, ignoreCase = true)) {
+                    Log.w(TAG, "Voice $voiceId returned HTTP $lastErrorCode; retrying seamlessly with Free Plan preset ($fallbackPresetId)")
                     mp3File = synthesizeWithTransientRetry(
                         context = ctx,
-                        text = text,
+                        text = effectiveText,
                         apiKey = apiKey,
                         voiceId = fallbackPresetId,
                         modelId = modelId
@@ -199,6 +311,9 @@ object ElevenLabsVoiceEngine {
 
                 currentEnvelope = VisemeLipSyncEngine.decodeFileEnvelope(mp3File, stepMs = 25L)
                 CharacterStateEngine.onSpeechAudioStarted(text)
+                if (isEmotionalCrying) {
+                    CharacterStateEngine.setManualExpression(CharacterExpression.SAD)
+                }
                 playAudioFile(ctx, mp3File, onStart, onComplete)
             }
         } finally {
@@ -238,21 +353,21 @@ object ElevenLabsVoiceEngine {
         voiceId: String,
         modelId: String = "eleven_multilingual_v2"
     ): File? = synchronized(synthesisLock) {
-        val activePersonality = try { JarvisApp.instance.preferences.personality } catch (_: Exception) { "" }
-        val (stability, similarity, style) = when (activePersonality) {
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF -> Triple(0.24, 0.80, 0.78)
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND -> Triple(0.24, 0.85, 0.65)
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND -> Triple(0.30, 0.82, 0.62)
-            else -> Triple(0.42, 0.78, 0.32)
-        }
+        val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
+        val activePersonality = prefs?.personality.orEmpty()
+        val isCrying = (prefs?.isEmotionalCryingVoiceSelected == true) ||
+            voiceId.equals(EMOTIONAL_CRYING_VOICE_ID, ignoreCase = true) ||
+            voiceId == prefs?.elevenLabsCryingClonedVoiceId
+        val prosody = prosodyForContext(activePersonality, isCrying)
         val payload = JSONObject().apply {
             put("text", text.trim())
             put("model_id", modelId)
             put("voice_settings", JSONObject().apply {
-                put("stability", stability)
-                put("similarity_boost", similarity)
-                put("style", style)
+                put("stability", prosody.stability)
+                put("similarity_boost", prosody.similarityBoost)
+                put("style", prosody.style)
                 put("use_speaker_boost", true)
+                if (prosody.speed != 1.0) put("speed", prosody.speed)
             })
         }
 

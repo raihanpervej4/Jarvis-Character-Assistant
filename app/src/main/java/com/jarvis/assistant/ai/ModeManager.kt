@@ -77,7 +77,8 @@ object ModeManager {
             isTorchOn = isTorchOn,
             language = prefs.language,
             isSilentExecutionMode = prefs.isSilentExecutionMode,
-            voice = prefs.voice
+            voice = prefs.voice,
+            isEmotionalCryingVoice = prefs.isEmotionalCryingVoiceSelected
         )
     }
 
@@ -116,6 +117,9 @@ object ModeManager {
             prefs.voice = defaultVoiceForMode(targetMode)
             if (targetMode != GeminiConstants.PERSONALITY_GIRLFRIEND) {
                 prefs.isStageVoiceSelected = false
+                if (defaultVoiceForMode(targetMode) == "Fenrir" || defaultVoiceForMode(targetMode) == "Charon") {
+                    prefs.isEmotionalCryingVoiceSelected = false
+                }
             }
         }
         _activeMode.value = targetMode

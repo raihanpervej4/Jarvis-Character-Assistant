@@ -101,6 +101,8 @@ class AppPreferences(context: Context) {
         private const val KEY_RGB_EDGE_SPEED = "key_rgb_edge_speed"
         private const val KEY_SELECTED_LIVE_CHARACTER_ID = "key_selected_live_character_id"
         private const val PREFIX_CHARACTER_EDIT = "char_edit_"
+        private const val KEY_EMOTIONAL_CRYING_VOICE_SELECTED = "key_emotional_crying_voice_selected"
+        private const val KEY_ELEVENLABS_CLONED_CRYING_VOICE_ID = "key_elevenlabs_cloned_crying_voice_id"
     }
 
     var isOwnerVoiceEnabled: Boolean
@@ -560,6 +562,14 @@ class AppPreferences(context: Context) {
     var isStageVoiceSelected: Boolean
         get() = prefs.getBoolean(KEY_STAGE_VOICE_SELECTED, false)
         set(value) = prefs.edit().putBoolean(KEY_STAGE_VOICE_SELECTED, value).apply()
+
+    var isEmotionalCryingVoiceSelected: Boolean
+        get() = prefs.getBoolean(KEY_EMOTIONAL_CRYING_VOICE_SELECTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_EMOTIONAL_CRYING_VOICE_SELECTED, value).apply()
+
+    var elevenLabsCryingClonedVoiceId: String
+        get() = prefs.getString(KEY_ELEVENLABS_CLONED_CRYING_VOICE_ID, "")?.trim() ?: ""
+        set(value) = prefs.edit().putString(KEY_ELEVENLABS_CLONED_CRYING_VOICE_ID, value.trim()).apply()
 
     fun getUsedLicenseKeys(): Set<String> =
         prefs.getStringSet(KEY_LICENSE_USED_KEYS, emptySet())?.toSet() ?: emptySet()

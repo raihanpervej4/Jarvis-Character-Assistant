@@ -39,8 +39,8 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 159
-        versionName = "2.5.0"
+        versionCode = 160
+        versionName = "2.6.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DEVELOPER_NAME", buildConfigString(developerName.ifBlank { "Unverified developer" }))
@@ -90,7 +90,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("mp4")
+        noCompress += listOf("mp4", "mp3")
     }
 
     lint {

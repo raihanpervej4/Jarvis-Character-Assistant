@@ -65,7 +65,14 @@ object VoiceSwitcherManager {
             return TargetResolution.GeminiVoice(it)
         }
 
-        // 2. Match ElevenLabs free presets if user names one (Sarah, Aria, Rachel, Laura, Alice, Antoni, Charlie)
+        // 1b. Match Emotional Female – Crying Voice aliases
+        val wantsCryingFemale = listOf("crying", "emotional female", "cry voice", "anika", "rona", "roti hui", "kanna")
+            .any { q.contains(it) }
+        if (wantsCryingFemale) {
+            return TargetResolution.ElevenLabsPreset(ElevenLabsVoiceEngine.BUILTIN_FREE_PRESETS.first())
+        }
+
+        // 2. Match ElevenLabs free presets if user names one (Anika, Sarah, Aria, Rachel, Laura, Alice, Antoni, Charlie)
         ElevenLabsVoiceEngine.BUILTIN_FREE_PRESETS.firstOrNull { preset ->
             val shortName = preset.name.substringBefore(" ").lowercase(Locale.ROOT)
             q.contains(shortName)
@@ -155,23 +162,31 @@ object VoiceSwitcherManager {
 
             is TargetResolution.ElevenLabsPreset -> {
                 if (prefs.elevenLabsApiKey.isBlank()) {
+                    val isCryingPreset = resolution.item.voiceId == ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_ID
                     val fallbackOpt = if (resolution.item.name.contains("Male", true)) {
                         GEMINI_VOICE_OPTIONS.first { it.name == "Charon" }
                     } else {
                         GEMINI_VOICE_OPTIONS.first { it.name == "Aoede" }
                     }
                     prefs.voice = fallbackOpt.name
+                    prefs.isEmotionalCryingVoiceSelected = isCryingPreset
                     val liveOn = JarvisConversationService.isSessionOn.value
                     if (liveOn) scheduleSessionRestart(delayRestartForLiveTool)
-                    val msg = "Boss, ElevenLabs API key set nahi hone ki wajah se '${fallbackOpt.name}' voice lagaa di hai (${fallbackOpt.description})."
-                    return VoiceChangeResult(true, fallbackOpt.name, "gemini", liveOn, msg)
+                    val msg = if (isCryingPreset) {
+                        "Boss, Emotional Female – Crying Voice activate kar di hai (Gemini expressive voice fallback)."
+                    } else {
+                        "Boss, ElevenLabs API key set nahi hone ki wajah se '${fallbackOpt.name}' voice lagaa di hai (${fallbackOpt.description})."
+                    }
+                    return VoiceChangeResult(true, if (isCryingPreset) ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME else fallbackOpt.name, "gemini", liveOn, msg)
                 }
                 SpeechCoordinator.stopAll()
+                val isCryingPreset = resolution.item.voiceId == ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_ID
+                prefs.isEmotionalCryingVoiceSelected = isCryingPreset
                 prefs.elevenLabsEnabled = true
                 prefs.elevenLabsLiveEnabled = true
                 prefs.elevenLabsVoiceId = resolution.item.voiceId
                 prefs.elevenLabsVoiceName = resolution.item.name
-                val msg = "Boss, ElevenLabs voice '${resolution.item.name}' set kar di hai! Ab se isi aawaz mein baat karungi."
+                val msg = "Boss, '${resolution.item.name}' set kar di hai! Ab se isi aawaz mein baat karungi."
                 if (speakConfirmation) {
                     IndianFemaleVoiceSpeaker.speak(appContext, "voice_el_${System.currentTimeMillis()}", msg, "hi", allowOverMusic = true, respectDnd = false)
                 }

@@ -3,6 +3,7 @@ package com.jarvis.assistant.audio
 import com.jarvis.assistant.automation.command.CommandParser
 import com.jarvis.assistant.automation.command.JarvisCommand
 import com.jarvis.assistant.data.model.GeminiConstants
+import com.jarvis.assistant.util.PromptGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,5 +72,31 @@ class VoiceSwitcherTest {
             val res = CommandParser.parse(phrase)
             assertTrue("Should pass to conversational singing LLM instead of $res", res.command == null)
         }
+    }
+
+    @Test
+    fun resolvesAndShapesEmotionalFemaleCryingVoice() {
+        val resolved = VoiceSwitcherManager.resolveRequestedVoice("emotional female crying voice", "Puck")
+        assertTrue(resolved is VoiceSwitcherManager.TargetResolution.ElevenLabsPreset)
+        assertEquals(
+            ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_ID,
+            (resolved as VoiceSwitcherManager.TargetResolution.ElevenLabsPreset).item.voiceId
+        )
+
+        val prosody = ElevenLabsVoiceEngine.prosodyForContext(GeminiConstants.PERSONALITY_GIRLFRIEND, isEmotionalCrying = true)
+        assertTrue("Expected low stability for expressive vocal tremor", prosody.stability <= 0.20)
+        assertTrue("Expected high style boost", prosody.style >= 0.85)
+        assertTrue("Expected softer slower delivery speed", prosody.speed < 1.0)
+
+        val shaped = ElevenLabsVoiceEngine.shapeEmotionalCryingText("Tum kahan the, main intezaar kar rahi thi. Ab aa gaye ho.")
+        assertTrue(shaped.contains("..."))
+
+        val prompt = PromptGenerator.generateSystemPrompt(
+            personality = GeminiConstants.PERSONALITY_GIRLFRIEND,
+            userName = "Raihan",
+            isEmotionalCryingVoice = true
+        )
+        assertTrue(prompt.contains("EMOTIONAL FEMALE"))
+        assertTrue(prompt.contains("crying", ignoreCase = true))
     }
 }

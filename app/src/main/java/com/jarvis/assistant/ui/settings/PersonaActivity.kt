@@ -50,7 +50,9 @@ class PersonaActivity : AppCompatActivity() {
 
         binding.etUserName.setText(preferences.userName.ifBlank { "Raihan Official 7" })
 
-        if (preferences.isStageVoiceSelected) {
+        if (preferences.isEmotionalCryingVoiceSelected) {
+            binding.rbVoiceEmotionalCrying.isChecked = true
+        } else if (preferences.isStageVoiceSelected) {
             binding.rbVoiceRichaStage.isChecked = true
         } else {
             selectVoice(preferences.voice)
@@ -87,6 +89,26 @@ class PersonaActivity : AppCompatActivity() {
 
         binding.cardPersonaContentCreator.setOnClickListener {
             selectPersona(GeminiConstants.PERSONALITY_CONTENT_CREATOR, updateVoiceDefault = true)
+        }
+
+        binding.rgVoiceGroup.setOnCheckedChangeListener { _, _ ->
+            updatePersonaPreview()
+        }
+
+        binding.btnPreviewEmotionalCrying.setOnClickListener {
+            com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.togglePreview(
+                context = this,
+                onStateChanged = { playing ->
+                    binding.btnPreviewEmotionalCrying.text = if (playing) {
+                        "■ Stop Preview (Playing...)"
+                    } else {
+                        "▶ Preview Emotional Female Voice"
+                    }
+                },
+                onError = { err ->
+                    Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+                }
+            )
         }
 
         binding.btnActivatePersona.setOnClickListener {
@@ -129,6 +151,7 @@ class PersonaActivity : AppCompatActivity() {
         }
         val operator = binding.etUserName.text?.toString()?.trim().takeUnless { it.isNullOrBlank() } ?: "Raihan Official 7"
         val voiceLabel = when {
+            binding.rbVoiceEmotionalCrying.isChecked -> com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME
             binding.rbVoiceRichaStage.isChecked -> "Richa (Stage)"
             binding.rbVoiceMyra.isChecked -> "Myra (Feeling)"
             else -> getSelectedVoice()
@@ -139,6 +162,7 @@ class PersonaActivity : AppCompatActivity() {
 
     private fun selectVoice(voiceName: String) {
         when (voiceName.lowercase()) {
+            "emotional_crying", "crying", "anika" -> binding.rbVoiceEmotionalCrying.isChecked = true
             "richa_stage", "richa" -> binding.rbVoiceRichaStage.isChecked = true
             "myra", "leda" -> binding.rbVoiceMyra.isChecked = true
             "aoede" -> binding.rbVoiceAoede.isChecked = true
@@ -152,6 +176,7 @@ class PersonaActivity : AppCompatActivity() {
 
     private fun getSelectedVoice(): String {
         return when {
+            binding.rbVoiceEmotionalCrying.isChecked -> "Aoede"
             binding.rbVoiceRichaStage.isChecked -> "Aoede"
             binding.rbVoiceMyra.isChecked -> "Leda"
             binding.rbVoiceAoede.isChecked -> "Aoede"
@@ -170,9 +195,29 @@ class PersonaActivity : AppCompatActivity() {
             preferences.userName = "Raihan Official 7"
         }
 
+        com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.stop()
         val voice = getSelectedVoice()
+        val isCryingSelected = binding.rbVoiceEmotionalCrying.isChecked
+        preferences.isEmotionalCryingVoiceSelected = isCryingSelected
         preferences.isStageVoiceSelected = binding.rbVoiceRichaStage.isChecked
-        preferences.elevenLabsLiveEnabled = false
+
+        if (isCryingSelected && preferences.elevenLabsApiKey.isNotBlank()) {
+            preferences.elevenLabsEnabled = true
+            preferences.elevenLabsLiveEnabled = true
+            preferences.elevenLabsVoiceId = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_ID
+            preferences.elevenLabsVoiceName = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME
+            Thread {
+                runCatching {
+                    val resolvedId = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.resolveOrCloneEmotionalCryingVoice(
+                        applicationContext,
+                        preferences.elevenLabsApiKey
+                    )
+                    preferences.elevenLabsVoiceId = resolvedId
+                }
+            }.start()
+        } else if (!isCryingSelected) {
+            preferences.elevenLabsLiveEnabled = false
+        }
 
         // Strictly isolate conversation context, update mode + chosen voice, and restart running session immediately.
         com.jarvis.assistant.ai.ModeManager.switchMode(
@@ -193,12 +238,26 @@ class PersonaActivity : AppCompatActivity() {
             else -> "Jarvis Pro"
         }
 
+        val chosenVoiceLabel = if (isCryingSelected) {
+            com.jarvis.assistant.audio.ElevenLabsVoiceEngine.EMOTIONAL_CRYING_VOICE_NAME
+        } else voice
+
         Toast.makeText(
             this,
-            "Activated: $personaDisplayName ($voice)",
+            "Activated: $personaDisplayName ($chosenVoiceLabel)",
             Toast.LENGTH_LONG
         ).show()
 
         finish()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.stop()
+    }
+
+    override fun onDestroy() {
+        com.jarvis.assistant.audio.EmotionalVoicePreviewPlayer.stop()
+        super.onDestroy()
     }
 }

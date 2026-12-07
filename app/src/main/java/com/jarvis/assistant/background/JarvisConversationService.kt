@@ -732,7 +732,8 @@ class JarvisConversationService : Service() {
                 isTorchOn = app.phoneControlManager.isTorchOn,
                 language = preferences.language,
                 isSilentExecutionMode = preferences.isSilentExecutionMode,
-                voice = preferences.voice
+                voice = preferences.voice,
+                isEmotionalCryingVoice = preferences.isEmotionalCryingVoiceSelected
             )
         }
     }

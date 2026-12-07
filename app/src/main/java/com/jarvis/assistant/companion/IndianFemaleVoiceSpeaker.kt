@@ -151,7 +151,9 @@ object IndianFemaleVoiceSpeaker {
         }
 
         val prefs = try { JarvisApp.instance.preferences } catch (_: Exception) { null }
-        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true) && (prefs?.elevenLabsLiveEnabled == true)
+        val isCrying = prefs?.isEmotionalCryingVoiceSelected == true
+        val spokenText = if (isCrying) ElevenLabsVoiceEngine.shapeEmotionalCryingText(text) else text
+        val elevenLabsActive = !skipElevenLabs && (prefs?.isElevenLabsReady() == true) && (prefs?.elevenLabsLiveEnabled == true || isCrying)
         val hasGeminiKey = prefs?.apiKey?.isNotBlank() == true
         val personality = prefs?.personality ?: com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ASSISTANT
 
@@ -161,7 +163,7 @@ object IndianFemaleVoiceSpeaker {
                 if (elevenLabsActive) {
                     played = ElevenLabsVoiceEngine.speakBlocking(
                         context = ctx,
-                        text = text,
+                        text = spokenText,
                         allowOverMusic = allowOverMusic,
                         respectDnd = respectDnd,
                         bypassCallGuard = bypassBusyGuard
@@ -171,7 +173,7 @@ object IndianFemaleVoiceSpeaker {
                     Log.i(TAG, "Using natural Gemini Live voice speaker for [$utteranceId] (matching ${prefs?.voice})")
                     played = GeminiNativeVoiceSpeaker.speakBlocking(
                         context = ctx,
-                        text = text,
+                        text = spokenText,
                         personality = personality
                     )
                 }
@@ -179,13 +181,13 @@ object IndianFemaleVoiceSpeaker {
                     onComplete?.invoke()
                 } else {
                     Log.w(TAG, "Cloud voices unavailable for [$utteranceId]; falling back to on-device natural TTS")
-                    enqueueAndroidTts(ctx, utteranceId, text, languageCode, onComplete)
+                    enqueueAndroidTts(ctx, utteranceId, spokenText, languageCode, onComplete)
                 }
             }
             return SpeakResult.QUEUED
         }
 
-        enqueueAndroidTts(ctx, utteranceId, text, languageCode, onComplete)
+        enqueueAndroidTts(ctx, utteranceId, spokenText, languageCode, onComplete)
         return SpeakResult.QUEUED
     }
 
@@ -443,10 +445,15 @@ object IndianFemaleVoiceSpeaker {
             }
         }
         // Natural emotional resonance matched to active persona gender & mood
+        val isEmotionalCrying = try { JarvisApp.instance.preferences.isEmotionalCryingVoiceSelected } catch (_: Exception) { false }
         if (preferMale) {
             val isAngry = activePersonality() == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF
             engine.setPitch(if (isAngry) 0.92f else 0.96f)
             engine.setSpeechRate(if (isAngry) 1.04f else 0.99f)
+        } else if (isEmotionalCrying) {
+            // Soft, breathy, trembling slow delivery for Emotional Female – Crying Voice fallback
+            engine.setPitch(1.06f)
+            engine.setSpeechRate(0.84f)
         } else {
             engine.setPitch(1.03f)
             engine.setSpeechRate(0.98f)

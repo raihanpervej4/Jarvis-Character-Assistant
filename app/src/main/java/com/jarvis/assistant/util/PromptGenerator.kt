@@ -17,7 +17,8 @@ object PromptGenerator {
         isTorchOn: Boolean = false,
         language: String = GeminiConstants.DEFAULT_LANGUAGE,
         isSilentExecutionMode: Boolean = false,
-        voice: String = GeminiConstants.DEFAULT_VOICE
+        voice: String = GeminiConstants.DEFAULT_VOICE,
+        isEmotionalCryingVoice: Boolean = false
     ): String {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val currentDateTime = dateFormat.format(Date())
@@ -223,10 +224,12 @@ object PromptGenerator {
             """.trimIndent()
         }
 
-        val voiceStyleNote = if (voice.equals("Leda", ignoreCase = true)) {
-            "\n[VOICE STYLE — MYRA NATURAL FEELING HINDI]: Speak with crisp, deeply emotional, natural human Hindi feeling—warm breath, genuine hurt/care/affectionate pauses (`...`), and expressive conversational flow."
-        } else {
-            ""
+        val voiceStyleNote = when {
+            isEmotionalCryingVoice ->
+                "\n[VOICE STYLE — EMOTIONAL FEMALE – CRYING VOICE]: Speak softly in an emotional, vulnerable, slightly shaky crying-like female tone with genuine sadness, tender caring sighs, natural breathing pauses (`...`), and heartfelt conversational delivery. Keep all facts and tool executions accurate while expressing warm human emotion."
+            voice.equals("Leda", ignoreCase = true) ->
+                "\n[VOICE STYLE — MYRA NATURAL FEELING HINDI]: Speak with crisp, deeply emotional, natural human Hindi feeling—warm breath, genuine hurt/care/affectionate pauses (`...`), and expressive conversational flow."
+            else -> ""
         }
 
         val fullIntroPrefix = """
