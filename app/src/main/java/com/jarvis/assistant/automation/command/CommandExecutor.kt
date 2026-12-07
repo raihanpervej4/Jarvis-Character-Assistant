@@ -170,21 +170,6 @@ class CommandExecutor(
                 }
                 "Language changed to ${command.language}."
             }
-            is JarvisCommand.CharacterDance -> {
-                com.jarvis.assistant.background.JarvisConversationService.setDanceMode(command.start)
-                if (command.start) "Dance mode started." else "Dance mode stopped."
-            }
-            is JarvisCommand.Create3dWebsite -> {
-                val app = com.jarvis.assistant.JarvisApp.instance
-                val file = com.jarvis.assistant.ui.web.Web3dCreator.generate3dWebsiteFile(app, command.topic)
-                app.startActivity(
-                    android.content.Intent(app, com.jarvis.assistant.ui.web.Web3dPreviewActivity::class.java)
-                        .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_FILE_PATH, file.absolutePath)
-                        .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_SITE_TITLE, command.topic)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                )
-                "3D website created for ${command.topic}."
-            }
             is JarvisCommand.ConfigureStrangerGuard -> {
                 val app = com.jarvis.assistant.JarvisApp.instance
                 app.preferences.isStrangerLockEnabled = command.enabled
@@ -201,39 +186,6 @@ class CommandExecutor(
                     }
                 } else {
                     "Stranger Guard disabled."
-                }
-            }
-            is JarvisCommand.HologramAction -> {
-                val app = com.jarvis.assistant.JarvisApp.instance
-                when (command.action) {
-                    "open" -> {
-                        app.startActivity(
-                            android.content.Intent(app, com.jarvis.assistant.ui.hologram.HologramWorkspaceActivity::class.java)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        )
-                        "Opening 3D Holographic Workspace."
-                    }
-                    "install_tool" -> {
-                        com.jarvis.assistant.hologram.HologramEventBus.emit(
-                            com.jarvis.assistant.hologram.HologramVoiceAction.InstallTool(command.value)
-                        )
-                        "Installed ${command.value} into your holographic hand."
-                    }
-                    else -> {
-                        val v = command.value.lowercase()
-                        val evt = when {
-                            v.contains("rotate") -> com.jarvis.assistant.hologram.HologramVoiceAction.RotateObject(45f)
-                            v.contains("zoom in") -> com.jarvis.assistant.hologram.HologramVoiceAction.ZoomObject(1.25f)
-                            v.contains("zoom out") -> com.jarvis.assistant.hologram.HologramVoiceAction.ZoomObject(0.8f)
-                            v.contains("left") -> com.jarvis.assistant.hologram.HologramVoiceAction.MoveObject(-0.35f, 0f)
-                            v.contains("right") -> com.jarvis.assistant.hologram.HologramVoiceAction.MoveObject(0.35f, 0f)
-                            v.contains("color") -> com.jarvis.assistant.hologram.HologramVoiceAction.ChangeColor("#FACC15")
-                            v.contains("save") -> com.jarvis.assistant.hologram.HologramVoiceAction.SaveProject
-                            else -> com.jarvis.assistant.hologram.HologramVoiceAction.CreateModel(v)
-                        }
-                        com.jarvis.assistant.hologram.HologramEventBus.emit(evt)
-                        "Executed hologram command: ${command.value}."
-                    }
                 }
             }
             is JarvisCommand.GoToBackground -> "Going to background."

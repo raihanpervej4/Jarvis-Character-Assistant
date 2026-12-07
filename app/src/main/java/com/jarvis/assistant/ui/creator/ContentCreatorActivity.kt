@@ -11,8 +11,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.JarvisApp
-import com.jarvis.assistant.ai.AiChatRequest
-import com.jarvis.assistant.ai.AiProviderManager
 import com.jarvis.assistant.ai.ModeManager
 import com.jarvis.assistant.creator.CreatorImageGenerator
 import com.jarvis.assistant.data.model.GeminiConstants
@@ -22,8 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Full Content Creator Mode Dashboard: YouTube, Instagram, Facebook, Telegram,
- * WhatsApp Channels & TikTok creator tools + real connected image generation.
+ * Full Content Creator Mode Dashboard powered by the existing Google Gemini integration.
  */
 class ContentCreatorActivity : AppCompatActivity() {
 
@@ -54,9 +51,11 @@ class ContentCreatorActivity : AppCompatActivity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        com.jarvis.assistant.util.ThemeManager.applyTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityContentCreatorBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        com.jarvis.assistant.util.ThemeManager.applyDynamicBackground(binding.root)
 
         binding.spinnerCreatorPlatform.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, platforms)
         binding.spinnerCreatorTool.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tools)
@@ -104,16 +103,15 @@ class ContentCreatorActivity : AppCompatActivity() {
         val lang = prefs.language.ifBlank { "Hindi" }
 
         binding.btnGenerateCreatorText.isEnabled = false
-        binding.tvCreatorOutput.text = "Generating $tool for $platform via ${AiProviderManager.getActiveProviderDisplayName(prefs)}..."
+        binding.tvCreatorOutput.text = "Generating $tool for $platform via Google Gemini..."
 
         val prompt = """
-You are MYRA Content Creator Mode (Created by Raihan Sir).
 Target Platform: $platform
 Selected Tool: $tool
 Topic: $topic
 Language: $lang
 
-Generate a crisp, structured, high-performing creator package containing:
+Generate a crisp, structured creator package containing:
 1. Viral Idea & First-3s Hook
 2. Catchy Title(s)
 3. SEO-Friendly Description / Caption
@@ -124,17 +122,10 @@ Generate a crisp, structured, high-performing creator package containing:
 
         lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) {
-                AiProviderManager.chat(
-                    AiChatRequest(
-                        systemPrompt = "You are a world-class Social Media Growth Strategist and Producer.",
-                        userMessage = prompt,
-                        stream = false
-                    ),
-                    prefs
-                )
+                CreatorImageGenerator.generateTextStrategy(prompt, prefs)
             }
             binding.btnGenerateCreatorText.isEnabled = true
-            binding.tvCreatorOutput.text = if (res.success) res.text else "Error (${res.providerName}): ${res.errorMessage}"
+            binding.tvCreatorOutput.text = if (res.success) res.text else "Error: ${res.errorMessage}"
         }
     }
 
@@ -144,7 +135,7 @@ Generate a crisp, structured, high-performing creator package containing:
         val topic = binding.etCreatorTopic.text?.toString()?.trim().orEmpty().ifBlank { "Futuristic AI Assistant Showcase" }
 
         binding.btnGenerateCreatorImage.isEnabled = false
-        Toast.makeText(this, "Generating real visual via ${AiProviderManager.getActiveProviderDisplayName(prefs)}...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Generating real visual via Google Gemini...", Toast.LENGTH_SHORT).show()
 
         val imagePrompt = "$tool design for $platform about: $topic. Bold composition, crisp lighting, ultra clean graphic aesthetic."
         lifecycleScope.launch {

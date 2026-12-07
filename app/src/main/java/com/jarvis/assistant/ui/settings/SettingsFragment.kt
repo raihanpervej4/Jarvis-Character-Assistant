@@ -212,36 +212,6 @@ class SettingsFragment : Fragment() {
         }
 
         // UI Design Studio status
-        val uiMode = preferences.activeHomeVisualMode
-        binding.tvUiDesignSubtitle.text = "Customize Your Assistant Experience"
-        when (uiMode) {
-            com.jarvis.assistant.ui.design.HomeVisualMode.VIDEO -> {
-                binding.tvUiDesignBadge.text = "VIDEO"
-                binding.tvUiDesignBadge.setTextColor(Color.parseColor("#10B981"))
-                binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
-            }
-            com.jarvis.assistant.ui.design.HomeVisualMode.CHARACTER -> {
-                binding.tvUiDesignBadge.text = "CHARACTER"
-                binding.tvUiDesignBadge.setTextColor(Color.parseColor("#10B981"))
-                binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge_green)
-            }
-            else -> {
-                binding.tvUiDesignBadge.text = "DEFAULT"
-                binding.tvUiDesignBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_sapphire))
-                binding.tvUiDesignBadge.setBackgroundResource(R.drawable.bg_jarvis_status_badge)
-            }
-        }
-
-        // AI Connectors (Universal AI Brain) status
-        val activeBrain = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(preferences)
-        val brainBadge = when (com.jarvis.assistant.ai.AiProviderManager.getActiveProviderType(preferences)) {
-            com.jarvis.assistant.ai.AiProviderType.FREEMODEL -> "FREEMODEL"
-            com.jarvis.assistant.ai.AiProviderType.CUSTOM_OPENAI -> "CUSTOM"
-            com.jarvis.assistant.ai.AiProviderType.GEMINI -> "GEMINI"
-        }
-        binding.tvAiConnectorsSubtitle.text = "Active Brain: $activeBrain"
-        binding.tvAiConnectorsBadge.text = brainBadge
-
         // 10 Official Service Connectors summary
         val connectedServices = com.jarvis.assistant.connectors.ServiceConnectorId.values().count { id ->
             com.jarvis.assistant.connectors.ServiceConnectorsManager.getState(id, preferences).isConnected
@@ -302,20 +272,12 @@ class SettingsFragment : Fragment() {
             startActivity(Intent(requireContext(), ApiConnectionActivity::class.java))
         }
 
-        binding.rowAiConnectors.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.connectors.AiConnectorsActivity::class.java))
-        }
-
         binding.rowServiceConnectors.setOnClickListener {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.connectors.ServiceConnectorsActivity::class.java))
         }
 
         binding.rowContentCreator.setOnClickListener {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.creator.ContentCreatorActivity::class.java))
-        }
-
-        binding.rowHologramWorkspace.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.hologram.HologramWorkspaceActivity::class.java))
         }
 
         binding.rowMemory.setOnClickListener {
@@ -332,10 +294,6 @@ class SettingsFragment : Fragment() {
 
         binding.rowRgbEdgeLight.setOnClickListener {
             startActivity(Intent(requireContext(), RgbEdgeLightActivity::class.java))
-        }
-
-        binding.rowUiDesign.setOnClickListener {
-            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.design.UiDesignStudioActivity::class.java))
         }
 
         binding.rowApplications.setOnClickListener {

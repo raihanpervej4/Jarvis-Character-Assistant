@@ -58,17 +58,7 @@ sealed class JarvisCommand {
     data class ChangeLanguage(
         val language: String
     ) : JarvisCommand()
-    data class CharacterDance(
-        val start: Boolean
-    ) : JarvisCommand()
-    data class Create3dWebsite(
-        val topic: String
-    ) : JarvisCommand()
     data class ConfigureStrangerGuard(
         val enabled: Boolean
-    ) : JarvisCommand()
-    data class HologramAction(
-        val action: String,
-        val value: String = ""
     ) : JarvisCommand()
 }

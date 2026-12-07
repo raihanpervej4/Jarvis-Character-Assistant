@@ -1,23 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 3D dock depth base -->
-    <item android:top="4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <solid android:color="#36141C34" />
-        </shape>
-    </item>
-    <!-- Glossy 3D dock surface -->
-    <item android:bottom="4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient
-                android:type="linear"
-                android:angle="90"
-                android:startColor="#FFFFFFFF"
-                android:centerColor="#F5F7FCFF"
-                android:endColor="#E6ECF8FF" />
-            <stroke android:width="1.5dp" android:color="#FFFFFFFF" />
-        </shape>
-    </item>
-</layer-list>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="26dp" />
+    <gradient
+        android:type="linear"
+        android:angle="90"
+        android:startColor="#FAFFFFFF"
+        android:endColor="#EBECEEFA" />
+    <stroke android:width="1.2dp" android:color="#FFFFFFFF" />
+</shape>

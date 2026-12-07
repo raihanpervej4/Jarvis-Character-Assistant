@@ -91,19 +91,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LICENSE_REMAINING_MS = "key_license_remaining_ms"
         private const val KEY_LICENSE_LIFETIME_UNLOCKED = "key_license_lifetime_unlocked"
         private const val KEY_LICENSE_USED_KEYS = "key_license_used_keys"
-        private const val KEY_HOME_VISUAL_MODE = "key_home_visual_mode"
-        private const val KEY_SELECTED_CHARACTER_UI_ID = "key_selected_character_ui_id"
-        private const val KEY_SELECTED_VIDEO_UI_ID = "key_selected_video_ui_id"
-        private const val KEY_VIDEO_UI_MUTED = "key_video_ui_muted"
         private const val KEY_STRANGER_LOCK_ENABLED = "key_stranger_lock_enabled"
-        private const val KEY_ACTIVE_AI_PROVIDER = "key_active_ai_provider"
-        private const val KEY_FREEMODEL_API_KEY = "key_freemodel_api_key"
-        private const val KEY_FREEMODEL_MODEL_ID = "key_freemodel_model_id"
-        private const val KEY_CUSTOM_AI_NAME = "key_custom_ai_name"
-        private const val KEY_CUSTOM_AI_BASE_URL = "key_custom_ai_base_url"
-        private const val KEY_CUSTOM_AI_API_KEY = "key_custom_ai_api_key"
-        private const val KEY_CUSTOM_AI_MODEL_ID = "key_custom_ai_model_id"
-        private const val KEY_CUSTOM_AI_FORMAT = "key_custom_ai_format"
         private const val KEY_RGB_EDGE_ENABLED = "key_rgb_edge_enabled"
         private const val KEY_RGB_EDGE_OVERLAY = "key_rgb_edge_overlay"
         private const val KEY_RGB_EDGE_MODE = "key_rgb_edge_mode"
@@ -260,38 +248,6 @@ class AppPreferences(context: Context) {
     fun setPlainPref(key: String, value: String) {
         prefs.edit().putString(key, value).apply()
     }
-
-    var activeAiProvider: String
-        get() = prefs.getString(KEY_ACTIVE_AI_PROVIDER, "GEMINI") ?: "GEMINI"
-        set(value) = prefs.edit().putString(KEY_ACTIVE_AI_PROVIDER, value).apply()
-
-    var freeModelApiKey: String
-        get() = getSecureCredential(KEY_FREEMODEL_API_KEY)
-        set(value) { setSecureCredential(KEY_FREEMODEL_API_KEY, value) }
-
-    var freeModelId: String
-        get() = prefs.getString(KEY_FREEMODEL_MODEL_ID, "gpt-4o-mini") ?: "gpt-4o-mini"
-        set(value) = prefs.edit().putString(KEY_FREEMODEL_MODEL_ID, value.trim()).apply()
-
-    var customAiName: String
-        get() = prefs.getString(KEY_CUSTOM_AI_NAME, "Custom OpenAI API") ?: "Custom OpenAI API"
-        set(value) = prefs.edit().putString(KEY_CUSTOM_AI_NAME, value.trim()).apply()
-
-    var customAiBaseUrl: String
-        get() = prefs.getString(KEY_CUSTOM_AI_BASE_URL, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_CUSTOM_AI_BASE_URL, value.trim()).apply()
-
-    var customAiApiKey: String
-        get() = getSecureCredential(KEY_CUSTOM_AI_API_KEY)
-        set(value) { setSecureCredential(KEY_CUSTOM_AI_API_KEY, value) }
-
-    var customAiModelId: String
-        get() = prefs.getString(KEY_CUSTOM_AI_MODEL_ID, "gpt-4o-mini") ?: "gpt-4o-mini"
-        set(value) = prefs.edit().putString(KEY_CUSTOM_AI_MODEL_ID, value.trim()).apply()
-
-    var customAiFormat: String
-        get() = prefs.getString(KEY_CUSTOM_AI_FORMAT, "OpenAI Chat Completions") ?: "OpenAI Chat Completions"
-        set(value) = prefs.edit().putString(KEY_CUSTOM_AI_FORMAT, value).apply()
 
     private fun migrateApiKeyToEncryptedStorage() {
         val legacyKey = prefs.getString(KEY_API_KEY, null)?.trim().orEmpty()
@@ -602,22 +558,6 @@ class AppPreferences(context: Context) {
     var isStageVoiceSelected: Boolean
         get() = prefs.getBoolean(KEY_STAGE_VOICE_SELECTED, false)
         set(value) = prefs.edit().putBoolean(KEY_STAGE_VOICE_SELECTED, value).apply()
-
-    var activeHomeVisualMode: String
-        get() = prefs.getString(KEY_HOME_VISUAL_MODE, "default") ?: "default"
-        set(value) = prefs.edit().putString(KEY_HOME_VISUAL_MODE, value).apply()
-
-    var selectedCharacterUiId: String
-        get() = prefs.getString(KEY_SELECTED_CHARACTER_UI_ID, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_SELECTED_CHARACTER_UI_ID, value).apply()
-
-    var selectedVideoUiId: String
-        get() = prefs.getString(KEY_SELECTED_VIDEO_UI_ID, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_SELECTED_VIDEO_UI_ID, value).apply()
-
-    var isVideoUiMuted: Boolean
-        get() = prefs.getBoolean(KEY_VIDEO_UI_MUTED, true)
-        set(value) = prefs.edit().putBoolean(KEY_VIDEO_UI_MUTED, value).apply()
 
     fun getUsedLicenseKeys(): Set<String> =
         prefs.getStringSet(KEY_LICENSE_USED_KEYS, emptySet())?.toSet() ?: emptySet()

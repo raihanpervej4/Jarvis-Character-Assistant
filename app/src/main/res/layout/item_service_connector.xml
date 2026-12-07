@@ -3,33 +3,35 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="10dp"
-    android:background="@drawable/bg_studio_glass_card"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:clickable="true"
+    android:focusable="true"
+    android:background="?attr/selectableItemBackground">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="12dp">
 
         <TextView
             android:id="@+id/tvConnectorBadgeIcon"
             android:layout_width="40dp"
             android:layout_height="40dp"
-            android:background="@drawable/bg_studio_tab_active"
+            android:background="@drawable/bg_connector_icon_box"
             android:gravity="center"
-            android:text="WA"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
+            android:text="W"
+            android:textColor="#0F172A"
+            android:textSize="15sp"
             android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="14dp"
             android:orientation="vertical">
 
             <TextView
@@ -37,7 +39,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="WhatsApp"
-                android:textColor="#FFFFFF"
+                android:textColor="#0F172A"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -46,85 +48,33 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Official WhatsApp Business Cloud API"
-                android:textColor="#94A3B8"
-                android:textSize="11.5sp" />
+                android:textColor="#475569"
+                android:textSize="12sp"
+                android:layout_marginTop="2dp"
+                android:maxLines="1"
+                android:ellipsize="end" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvConnectorStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_studio_glass_card"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="4dp"
-            android:text="DISCONNECTED"
-            android:textColor="#94A3B8"
-            android:textSize="10sp"
-            android:textStyle="bold" />
+        <View
+            android:id="@+id/viewConnectedDot"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_connector_green_dot"
+            android:visibility="gone" />
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:src="@drawable/ic_arrow_right"
+            app:tint="#64748B"
+            android:contentDescription="Configure" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tvConnectorAccountInfo"
+    <View
+        android:id="@+id/viewRowDivider"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:textColor="#CBD5E1"
-        android:textSize="12sp"
-        android:visibility="gone" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/btnConnectorConnect"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_studio_tab_active"
-            android:text="Connect"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            app:backgroundTint="@null" />
-
-        <Button
-            android:id="@+id/btnConnectorTest"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:layout_marginHorizontal="4dp"
-            android:background="@drawable/bg_studio_glass_card"
-            android:text="Test"
-            android:textColor="#E2E8F0"
-            android:textSize="11sp"
-            app:backgroundTint="@null" />
-
-        <Button
-            android:id="@+id/btnConnectorPerms"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:layout_marginHorizontal="4dp"
-            android:background="@drawable/bg_studio_glass_card"
-            android:text="Perms"
-            android:textColor="#93C5FD"
-            android:textSize="11sp"
-            app:backgroundTint="@null" />
-
-        <Button
-            android:id="@+id/btnConnectorDisconnect"
-            android:layout_width="0dp"
-            android:layout_height="36dp"
-            android:layout_weight="1"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/bg_studio_glass_card"
-            android:text="Disconnect"
-            android:textColor="#F87171"
-            android:textSize="10.5sp"
-            app:backgroundTint="@null" />
-    </LinearLayout>
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="16dp"
+        android:background="#E2E8F0" />
 </LinearLayout>

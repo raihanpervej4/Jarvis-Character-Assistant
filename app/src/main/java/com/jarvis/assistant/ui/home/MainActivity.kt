@@ -164,15 +164,6 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        if (savedInstanceState == null) {
-            binding.introSplash3dView.playIntro()
-        }
-        com.jarvis.assistant.ui.effects.Ui3dEffects.attach3dPressEffect(
-            binding.tabHistory,
-            binding.tabHome,
-            binding.tabAbout
-        )
-
         if (!AppIdentityVerifier.isTrustedRelease(this)) {
             MaterialAlertDialogBuilder(this)
                 .setTitle("App integrity check failed")

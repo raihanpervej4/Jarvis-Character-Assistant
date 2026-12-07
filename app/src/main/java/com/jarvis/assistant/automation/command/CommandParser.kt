@@ -172,22 +172,6 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.SetWhatsAppAutomation(false), 0.96f, "WA_AUTOMATION_OFF")
         }
 
-        // 3f. Character Dance Mode ("dance karo" / "nach karo" / "dance band karo")
-        if (clean.matches(Regex("$prefix(?:dance\\s+karo|nach\\s+karo|naach\\s+karo|dance\\s+koro|dance\\s+for\\s+me|start\\s+dancing|gana\\s+chala\\s*ke\\s+dance\\s+karo|নাচ\\s+করো|ড্যান্স\\s+করো)$"))) {
-            return ParsedCommandResult(JarvisCommand.CharacterDance(true), 0.98f, "DANCE_START")
-        }
-        if (clean.matches(Regex("$prefix(?:stop\\s+dancing|dance\\s+(?:band|stop|bondho)\\s*(?:karo|kardo|koro)?|nach\\s+band\\s+karo)$"))) {
-            return ParsedCommandResult(JarvisCommand.CharacterDance(false), 0.98f, "DANCE_STOP")
-        }
-
-        // 3g. Voice-Command 3D Website Builder
-        val web3dMatch = Regex("$prefix(?:create|make|build|banao|bani[ye]*\\s+dao|create\\s+a)\\s+(?:a\\s+)?3d\\s+website(?:\\s+(?:for|on|about))?(?:\\s+(.+))?$").find(clean)
-            ?: Regex("$prefix(?:3d\\s+website\\s+(?:create|make|banao|baniye\\s+dao|koro))(?:\\s+(.+))?$").find(clean)
-        if (web3dMatch != null) {
-            val topic = web3dMatch.groupValues.getOrNull(1)?.trim().orEmpty().ifBlank { "MYRA AI 3D Studio" }
-            return ParsedCommandResult(JarvisCommand.Create3dWebsite(topic), 0.97f, "CREATE_3D_WEBSITE")
-        }
-
         // 3h. Stranger Guard Auto-Lock ("amar chara keu kotha bolle warning diye lock kore dibe")
         if (clean.matches(Regex(".*(?:amar\\s+chara\\s+keu|mere\\s+bina\\s+koi|stranger\\s+(?:guard|lock)|unknown\\s+voice\\s+lock|keu\\s+amar\\s+mobile\\s+(?:nare|chhuye)|lock\\s+kore\\s+dibe).*(?:lock|warning|on|karo|koro|enable|activate|dibe|dena).*")) ||
             clean.matches(Regex("$prefix(?:enable|turn\\s+on|activate)\\s+stranger\\s+(?:guard|lock)$"))
@@ -196,19 +180,6 @@ object CommandParser {
         }
         if (clean.matches(Regex("$prefix(?:disable|turn\\s+off|stop)\\s+stranger\\s+(?:guard|lock)$"))) {
             return ParsedCommandResult(JarvisCommand.ConfigureStrangerGuard(false), 0.96f, "STRANGER_GUARD_OFF")
-        }
-
-        // 3i. Holographic 3D Workspace Triggers & Voice Manipulation
-        if (clean.matches(Regex(".*(?:building\\s+a\\s+project|start\\s+hologram\\s+mode|open\\s+3d\\s+workspace|open\\s+engineering\\s+mode|hologram\\s+workspace).*"))) {
-            return ParsedCommandResult(JarvisCommand.HologramAction("open"), 0.98f, "HOLOGRAM_OPEN")
-        }
-        val toolAddMatch = Regex(".*(?:add\\s+(?:a\\s+)?new\\s+tool\\s+(?:to\\s+my\\s+hand)?|add\\s+(?:a\\s+)?(scanner|reactor|cube|dummy))(.*)?").find(clean)
-        if (toolAddMatch != null) {
-            val toolName = (toolAddMatch.groupValues.getOrNull(1).orEmpty() + " " + toolAddMatch.groupValues.getOrNull(2).orEmpty()).trim().ifBlank { "Laser Scanner" }
-            return ParsedCommandResult(JarvisCommand.HologramAction("install_tool", toolName), 0.96f, "HOLOGRAM_TOOL")
-        }
-        if (clean.matches(Regex("$prefix(?:create\\s+(?:a\\s+)?3d\\s+model|rotate\\s+this\\s+object|zoom\\s+in|zoom\\s+out|move\\s+it\\s+to\\s+the\\s+(?:left|right)|change\\s+(?:the\\s+)?hologram\\s+color|save\\s+this\\s+project)$"))) {
-            return ParsedCommandResult(JarvisCommand.HologramAction("voice_ctrl", clean), 0.96f, "HOLOGRAM_VOICE_CTRL")
         }
 
         // 3f. Voice-Controlled Instagram Automation (Bengali, Hindi, Hinglish, English)

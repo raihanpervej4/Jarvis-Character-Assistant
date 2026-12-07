@@ -1,23 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 3D bottom bevel / depth lip -->
-    <item android:top="4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
-            <solid android:color="#30182442" />
-        </shape>
-    </item>
-    <!-- Main 3D glass card body -->
-    <item android:bottom="4dp">
-        <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
-            <gradient
-                android:type="linear"
-                android:angle="135"
-                android:startColor="#FCFFFFFF"
-                android:centerColor="#F2F4F8FF"
-                android:endColor="#E4EAF3FF" />
-            <stroke android:width="1.5dp" android:color="#FFFFFFFF" />
-        </shape>
-    </item>
-</layer-list>
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="20dp" />
+    <gradient
+        android:type="linear"
+        android:angle="135"
+        android:startColor="#F5FFFFFF"
+        android:endColor="#E8ECEFF8" />
+    <stroke android:width="1.2dp" android:color="#FFFFFFFF" />
+</shape>

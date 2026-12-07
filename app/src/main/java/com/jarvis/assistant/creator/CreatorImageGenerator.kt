@@ -9,10 +9,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import com.jarvis.assistant.JarvisApp
-import com.jarvis.assistant.ai.AiConnectorConstants
-import com.jarvis.assistant.ai.AiProviderManager
-import com.jarvis.assistant.ai.AiProviderType
-import com.jarvis.assistant.ai.OpenAiCompatibleClient
 import com.jarvis.assistant.data.preferences.AppPreferences
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -26,14 +22,18 @@ import java.util.concurrent.TimeUnit
 data class CreatorImageResult(
     val success: Boolean,
     val bitmap: Bitmap? = null,
-    val providerUsed: String = "",
+    val errorMessage: String? = null
+)
+
+data class CreatorTextResult(
+    val success: Boolean,
+    val text: String = "",
     val errorMessage: String? = null
 )
 
 /**
- * Generates real thumbnails, Reels covers, and social graphics using the connected
- * AI provider's image generation endpoint (Google Gemini Image/Imagen or OpenAI-compatible Images API).
- * Never synthesizes fake placeholder images on error.
+ * Uses the existing connected Google Gemini / AI Studio API key cleanly
+ * for Content Creator Mode strategy generation and thumbnail/cover image generation.
  */
 object CreatorImageGenerator {
 
@@ -45,6 +45,53 @@ object CreatorImageGenerator {
             .build()
     }
 
+    fun generateTextStrategy(
+        prompt: String,
+        prefs: AppPreferences = JarvisApp.instance.preferences
+    ): CreatorTextResult {
+        val apiKey = prefs.apiKey.trim()
+        if (apiKey.isBlank()) {
+            return CreatorTextResult(false, errorMessage = "Google Gemini API key not configured. Enter your key in Settings → Gemini Live API & Model.")
+        }
+        val payload = JSONObject().apply {
+            put("systemInstruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", "You are a world-class Social Media Content Creator Strategist.")))
+            })
+            put("contents", JSONArray().put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            }))
+        }
+        val req = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody(JSON_MEDIA))
+            .build()
+
+        return try {
+            client.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val err = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
+                    return CreatorTextResult(false, errorMessage = "Gemini HTTP ${resp.code}: ${err.ifBlank { resp.message }}")
+                }
+                val parts = JSONObject(raw).optJSONArray("candidates")?.optJSONObject(0)
+                    ?.optJSONObject("content")?.optJSONArray("parts")
+                val out = buildString {
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            append(parts.optJSONObject(i)?.optString("text").orEmpty())
+                        }
+                    }
+                }.trim()
+                if (out.isBlank()) CreatorTextResult(false, errorMessage = "Empty Gemini response.")
+                else CreatorTextResult(true, text = out)
+            }
+        } catch (e: Exception) {
+            CreatorTextResult(false, errorMessage = e.message ?: "Request failed")
+        }
+    }
+
     fun generateImage(
         prompt: String,
         prefs: AppPreferences = JarvisApp.instance.preferences
@@ -53,36 +100,14 @@ object CreatorImageGenerator {
         if (cleanPrompt.isBlank()) {
             return CreatorImageResult(false, errorMessage = "Enter a topic or visual description first.")
         }
-
-        return when (AiProviderManager.getActiveProviderType(prefs)) {
-            AiProviderType.GEMINI -> generateWithGemini(cleanPrompt, prefs.apiKey.trim())
-            AiProviderType.FREEMODEL -> generateWithOpenAiImages(
-                baseUrl = AiConnectorConstants.FREEMODEL_BASE_URL,
-                apiKey = prefs.freeModelApiKey.trim(),
-                providerName = "FreeModel AI",
-                prompt = cleanPrompt
-            )
-            AiProviderType.CUSTOM_OPENAI -> {
-                val base = OpenAiCompatibleClient.normalizeAndValidateBaseUrl(prefs.customAiBaseUrl)
-                    ?: return CreatorImageResult(false, errorMessage = "Invalid Custom OpenAI Base URL.")
-                generateWithOpenAiImages(
-                    baseUrl = base,
-                    apiKey = prefs.customAiApiKey.trim(),
-                    providerName = prefs.customAiName.ifBlank { "Custom OpenAI API" },
-                    prompt = cleanPrompt
-                )
-            }
-        }
-    }
-
-    private fun generateWithGemini(prompt: String, apiKey: String): CreatorImageResult {
+        val apiKey = prefs.apiKey.trim()
         if (apiKey.isBlank()) {
-            return CreatorImageResult(false, errorMessage = "Google Gemini API key not configured.")
+            return CreatorImageResult(false, errorMessage = "Google Gemini API key not configured. Enter your key in Settings.")
         }
-        // Try Gemini 2.0 Flash Image Generation REST endpoint first (widely enabled on AI Studio keys).
+
         val body = JSONObject().apply {
             put("contents", JSONArray().put(JSONObject().apply {
-                put("parts", JSONArray().put(JSONObject().put("text", "Generate a clean high-impact social media visual: $prompt")))
+                put("parts", JSONArray().put(JSONObject().put("text", "Generate a clean high-impact social media visual: $cleanPrompt")))
             }))
             put("generationConfig", JSONObject().apply {
                 put("responseModalities", JSONArray().put("TEXT").put("IMAGE"))
@@ -94,7 +119,7 @@ object CreatorImageGenerator {
             .post(body.toString().toRequestBody(JSON_MEDIA))
             .build()
 
-        try {
+        return try {
             client.newCall(req).execute().use { resp ->
                 val raw = resp.body?.string().orEmpty()
                 if (resp.isSuccessful) {
@@ -110,83 +135,19 @@ object CreatorImageGenerator {
                             if (b64.isNotBlank()) {
                                 val bytes = Base64.decode(b64, Base64.DEFAULT)
                                 val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                if (bmp != null) {
-                                    return CreatorImageResult(true, bmp, "Gemini Image Generation")
-                                }
+                                if (bmp != null) return CreatorImageResult(true, bmp)
                             }
                         }
                     }
                 }
-                val err = runCatching {
-                    JSONObject(raw).optJSONObject("error")?.optString("message")
-                }.getOrNull().orEmpty()
-                return CreatorImageResult(
+                val err = runCatching { JSONObject(raw).optJSONObject("error")?.optString("message") }.getOrNull().orEmpty()
+                CreatorImageResult(
                     success = false,
-                    providerUsed = "Google Gemini AI",
                     errorMessage = "Image generation unavailable on current Gemini key/plan (HTTP ${resp.code}): ${err.ifBlank { resp.message }}"
                 )
             }
         } catch (e: Exception) {
-            return CreatorImageResult(false, providerUsed = "Google Gemini AI", errorMessage = e.message ?: "Image request failed")
-        }
-    }
-
-    private fun generateWithOpenAiImages(
-        baseUrl: String,
-        apiKey: String,
-        providerName: String,
-        prompt: String
-    ): CreatorImageResult {
-        if (apiKey.isBlank()) {
-            return CreatorImageResult(false, errorMessage = "$providerName API key missing.")
-        }
-        val payload = JSONObject().apply {
-            put("prompt", prompt)
-            put("n", 1)
-            put("size", "1024x1024")
-            put("response_format", "b64_json")
-        }
-        val req = Request.Builder()
-            .url("${baseUrl.trimEnd('/')}/images/generations")
-            .addHeader("Authorization", "Bearer $apiKey")
-            .addHeader("Content-Type", "application/json")
-            .post(payload.toString().toRequestBody(JSON_MEDIA))
-            .build()
-
-        return try {
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    val err = runCatching {
-                        JSONObject(raw).optJSONObject("error")?.optString("message")
-                    }.getOrNull().orEmpty()
-                    return CreatorImageResult(
-                        false,
-                        providerUsed = providerName,
-                        errorMessage = "$providerName /images/generations returned HTTP ${resp.code}: ${err.ifBlank { resp.message }}"
-                    )
-                }
-                val data0 = JSONObject(raw).optJSONArray("data")?.optJSONObject(0)
-                val b64 = data0?.optString("b64_json").orEmpty()
-                if (b64.isNotBlank()) {
-                    val bytes = Base64.decode(b64, Base64.DEFAULT)
-                    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    if (bmp != null) return CreatorImageResult(true, bmp, providerName)
-                }
-                val imgUrl = data0?.optString("url").orEmpty()
-                if (imgUrl.isNotBlank()) {
-                    client.newCall(Request.Builder().url(imgUrl).get().build()).execute().use { imgResp ->
-                        val imgBytes = imgResp.body?.bytes()
-                        if (imgResp.isSuccessful && imgBytes != null) {
-                            val bmp = BitmapFactory.decodeByteArray(imgBytes, 0, imgBytes.size)
-                            if (bmp != null) return CreatorImageResult(true, bmp, providerName)
-                        }
-                    }
-                }
-                CreatorImageResult(false, providerUsed = providerName, errorMessage = "Provider returned no image data.")
-            }
-        } catch (e: Exception) {
-            CreatorImageResult(false, providerUsed = providerName, errorMessage = e.message ?: "Network error")
+            CreatorImageResult(false, errorMessage = e.message ?: "Image request failed")
         }
     }
 

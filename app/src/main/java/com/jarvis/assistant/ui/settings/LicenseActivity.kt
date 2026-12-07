@@ -24,7 +24,6 @@ class LicenseActivity : AppCompatActivity() {
         ThemeManager.applyDynamicBackground(binding.root)
 
         binding.btnBackLicense.setOnClickListener { finish() }
-        com.jarvis.assistant.ui.effects.Ui3dEffects.attach3dPressEffect(binding.btnActivateLicense)
         binding.tvLicenseStatus.text = LicenseManager.formatRemainingLabel(preferences)
         binding.tvLicenseWebsiteUrl.text = LicenseManager.LICENSE_WEBSITE_URL
 

@@ -92,7 +92,6 @@ class PersonaActivity : AppCompatActivity() {
         binding.btnActivatePersona.setOnClickListener {
             saveAndActivate()
         }
-        com.jarvis.assistant.ui.effects.Ui3dEffects.attach3dPressEffect(binding.btnActivatePersona)
     }
 
     private fun selectPersona(personaKey: String, updateVoiceDefault: Boolean) {

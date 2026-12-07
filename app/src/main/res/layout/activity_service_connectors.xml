@@ -4,55 +4,242 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_studio_navy_canvas"
-    android:padding="16dp">
+    android:background="@drawable/bg_connector_canvas"
+    android:paddingStart="18dp"
+    android:paddingEnd="18dp"
+    android:paddingTop="18dp"
+    android:paddingBottom="16dp">
 
+    <!-- Top Header Row matching Reference Screenshot -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:layout_marginBottom="12dp">
+        android:layout_marginBottom="16dp">
 
         <ImageButton
             android:id="@+id/btnBackConnectorsHub"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_studio_glass_card"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_ref_glass_circle"
+            android:elevation="3dp"
             android:src="@drawable/ic_back"
-            app:tint="#FFFFFF"
+            app:tint="#0F172A"
             android:contentDescription="Back" />
 
-        <LinearLayout
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="12dp"
-            android:orientation="vertical">
+            android:layout_marginStart="14dp"
+            android:text="Connectors"
+            android:textColor="#0F172A"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:fontFamily="sans-serif-black" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="CONNECTORS HUB"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.06" />
+        <FrameLayout
+            android:id="@+id/btnConnectorsBell"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:clickable="true"
+            android:focusable="true">
 
-            <TextView
-                android:id="@+id/tvConnectorsSummary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="10 Official Integrations • Created by Raihan Sir"
-                android:textColor="#93C5FD"
-                android:textSize="11sp" />
-        </LinearLayout>
+            <FrameLayout
+                android:layout_width="42dp"
+                android:layout_height="42dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_ref_glass_circle"
+                android:elevation="3dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_nav_bell"
+                    app:tint="#0F172A"
+                    android:contentDescription="Status" />
+            </FrameLayout>
+
+            <View
+                android:id="@+id/viewBellDot"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:layout_gravity="top|end"
+                android:layout_marginTop="2dp"
+                android:layout_marginEnd="2dp"
+                android:background="@drawable/bg_connector_bell_dot" />
+        </FrameLayout>
     </LinearLayout>
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvServiceConnectors"
+    <!-- Frosted Search Input Pill -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_connector_search_pill"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:layout_marginBottom="14dp">
+
+        <ImageView
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:src="@drawable/ic_connector_search"
+            android:contentDescription="Search" />
+
+        <EditText
+            android:id="@+id/etSearchConnectors"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:background="@null"
+            android:hint="Connectors search karo"
+            android:textColor="#0F172A"
+            android:textColorHint="#475569"
+            android:textSize="14sp"
+            android:singleLine="true"
+            android:imeOptions="actionSearch" />
+    </LinearLayout>
+
+    <!-- Category Filter Chips Row -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:scrollbars="none"
+        android:layout_marginBottom="16dp">
+
+        <LinearLayout
+            android:id="@+id/llFilterChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/chipAll"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_connector_chip_active"
+                android:text="Sab"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipMessaging"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_connector_chip_idle"
+                android:text="Messaging"
+                android:textColor="#334155"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipSocial"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_connector_chip_idle"
+                android:text="Social"
+                android:textColor="#334155"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipMedia"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_connector_chip_idle"
+                android:text="Media"
+                android:textColor="#334155"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/chipDeveloper"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:background="@drawable/bg_connector_chip_idle"
+                android:text="Developer"
+                android:textColor="#334155"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Section Label -->
+    <TextView
+        android:id="@+id/tvConnectorsSummary"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="CONNECTORS  •  0/10 CONNECTED"
+        android:textColor="#334155"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.08"
+        android:layout_marginStart="4dp"
+        android:layout_marginBottom="10dp" />
+
+    <!-- Unified Frosted White Card Container for Exact 10 Connectors -->
+    <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:clipToPadding="false" />
+        android:background="@drawable/bg_ref_glass_card"
+        android:elevation="4dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        android:layout_marginBottom="14dp">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvServiceConnectors"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false" />
+    </FrameLayout>
+
+    <!-- Bottom Encrypted Credentials Notice Card -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_ref_glass_card"
+        android:elevation="3dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="14dp">
+
+        <View
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginEnd="14dp"
+            android:background="@drawable/bg_connector_green_dot" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Connector ki credentials isi phone pe encrypted rehti hain. Myra inhe kahin nahi bhejti, aur disconnect karte hi ye delete ho jaati hain."
+            android:textColor="#0F172A"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:lineSpacingExtra="2dp" />
+    </LinearLayout>
 </LinearLayout>

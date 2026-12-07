@@ -169,18 +169,6 @@
 
     </LinearLayout>
 
-    <!-- 3D Holographic Startup Intro Overlay -->
-    <com.jarvis.assistant.ui.effects.IntroSplash3dView
-        android:id="@+id/introSplash3dView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:elevation="36dp"
-        android:visibility="gone"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
-
     <!-- Fullscreen Flowing RGB Edge Lighting (touch & focus transparent) -->
     <com.jarvis.assistant.ui.effects.RgbEdgeGlowView
         android:id="@+id/rgbEdgeGlowView"

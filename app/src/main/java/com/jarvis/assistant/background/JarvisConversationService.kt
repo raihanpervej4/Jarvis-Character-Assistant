@@ -142,12 +142,6 @@ class JarvisConversationService : Service() {
         private val _wakeEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
         val wakeEvents: SharedFlow<Unit> = _wakeEvents.asSharedFlow()
 
-        private val _isDanceModeActive = MutableStateFlow(false)
-        val isDanceModeActive: StateFlow<Boolean> = _isDanceModeActive.asStateFlow()
-
-        fun setDanceMode(active: Boolean) {
-            _isDanceModeActive.value = active
-        }
 
         fun setMicMuted(muted: Boolean) {
             activeInstance?.audioRecorder?.setMuted(muted)
@@ -754,17 +748,15 @@ class JarvisConversationService : Service() {
 
         val app = application as JarvisApp
         val preferences = app.preferences
-        val activeProvider = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderType(preferences)
         val apiKey = preferences.apiKey.trim()
-        if (!com.jarvis.assistant.ai.AiProviderManager.hasActiveCredentials(preferences)) {
-            val providerName = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(preferences)
+        if (apiKey.isBlank()) {
             _liveError.value = JarvisLiveError(
-                title = "API KEY MISSING",
-                message = "No credentials configured for $providerName. Open Settings → AI Connectors to connect.",
+                title = "GEMINI API KEY MISSING",
+                message = "No Gemini API key configured. Open Settings → Gemini Live API & Model to connect.",
                 errorCode = "API_KEY_MISSING",
                 actionText = "OPEN SETTINGS"
             )
-            serviceScope.launch { _events.emit("Please configure your $providerName key in Settings → AI Connectors first.") }
+            serviceScope.launch { _events.emit("Please configure your Google Gemini API key in Settings → Gemini Live API & Model first.") }
             fullStop()
             return
         }
@@ -862,21 +854,6 @@ class JarvisConversationService : Service() {
 
         serviceScope.launch(Dispatchers.IO) {
             val systemPrompt = generateCurrentSystemPrompt()
-
-            if (activeProvider != com.jarvis.assistant.ai.AiProviderType.GEMINI) {
-                VoskModelManager.init(applicationContext, serviceScope)
-                withContext(Dispatchers.Main) {
-                    if (!_isSessionOn.value) return@withContext
-                    liveWebSocket = null
-                    _connectionStatus.value = "LIVE"
-                    _liveError.value = null
-                    updateNotification()
-                    setConversationState(ConversationState.IDLE)
-                    val brainName = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(preferences)
-                    speakUnifiedOffline("$brainName connected. Ready to talk.", "brain_ready")
-                }
-                return@launch
-            }
 
             withContext(Dispatchers.Main) {
                 if (!_isSessionOn.value) return@withContext
@@ -1850,12 +1827,6 @@ class JarvisConversationService : Service() {
                                         }
                                     }
                                     setConversationState(ConversationState.THINKING)
-                                    val capturedPcm = if (liveWebSocket == null) {
-                                        synchronized(currentUtteranceAudioStream) { currentUtteranceAudioStream.toByteArray() }
-                                    } else null
-                                    if (capturedPcm != null) {
-                                        processUniversalAiVoiceTurn(capturedPcm)
-                                    }
                                     thinkingTimeoutJob?.cancel()
                                     thinkingTimeoutJob = serviceScope.launch {
                                         delay(15000)
@@ -2592,34 +2563,6 @@ class JarvisConversationService : Service() {
                         result.put("message", "Spoken language switched to $matched. From now on speak strictly in $matched.")
                     }
 
-                    "trigger_character_dance" -> {
-                        val action = args.optString("action", "start").trim().lowercase()
-                        val start = action != "stop"
-                        setDanceMode(start)
-                        result.put("success", true)
-                        result.put("message", if (start) "Dance animation and dance song started on Home Screen." else "Dance stopped and character returned to calm standing pose.")
-                    }
-
-                    "create_3d_website" -> {
-                        val siteTitle = args.optString("title", "MYRA AI 3D Studio").ifBlank { "MYRA AI 3D Studio" }
-                        val siteTheme = args.optString("theme", "cyber").ifBlank { "cyber" }
-                        val htmlFile = com.jarvis.assistant.ui.web.Web3dCreator.generate3dWebsiteFile(
-                            this@JarvisConversationService,
-                            siteTitle,
-                            siteTheme
-                        )
-                        withContext(Dispatchers.Main) {
-                            startActivity(
-                                Intent(this@JarvisConversationService, com.jarvis.assistant.ui.web.Web3dPreviewActivity::class.java)
-                                    .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_FILE_PATH, htmlFile.absolutePath)
-                                    .putExtra(com.jarvis.assistant.ui.web.Web3dPreviewActivity.EXTRA_SITE_TITLE, siteTitle)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            )
-                        }
-                        result.put("success", true)
-                        result.put("message", "Generated interactive 3D website '$siteTitle' and opened live preview.")
-                    }
-
                     "configure_stranger_guard" -> {
                         val enabled = args.optBoolean("enabled", true)
                         preferences.isStrangerLockEnabled = enabled
@@ -2665,45 +2608,6 @@ class JarvisConversationService : Service() {
                             }
                             result.put("success", execRes.success)
                             result.put("message", execRes.message)
-                        }
-                    }
-
-                    "hologram_workspace_control" -> {
-                        val action = args.optString("action", "open").trim().lowercase()
-                        val valStr = args.optString("value", "").trim()
-                        when (action) {
-                            "open" -> {
-                                withContext(Dispatchers.Main) {
-                                    startActivity(
-                                        Intent(this@JarvisConversationService, com.jarvis.assistant.ui.hologram.HologramWorkspaceActivity::class.java)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                                    )
-                                }
-                                result.put("success", true)
-                                result.put("message", "Launched MYRA 3D Holographic Workspace.")
-                            }
-                            "install_tool" -> {
-                                com.jarvis.assistant.hologram.HologramEventBus.emit(
-                                    com.jarvis.assistant.hologram.HologramVoiceAction.InstallTool(valStr.ifBlank { "Hologram Scanner" })
-                                )
-                                result.put("success", true)
-                                result.put("message", "Installed tool '${valStr.ifBlank { "Hologram Scanner" }}' in the holographic workspace.")
-                            }
-                            else -> {
-                                val evt = when (action) {
-                                    "rotate" -> com.jarvis.assistant.hologram.HologramVoiceAction.RotateObject(45f)
-                                    "zoom_in" -> com.jarvis.assistant.hologram.HologramVoiceAction.ZoomObject(1.25f)
-                                    "zoom_out" -> com.jarvis.assistant.hologram.HologramVoiceAction.ZoomObject(0.8f)
-                                    "move_left" -> com.jarvis.assistant.hologram.HologramVoiceAction.MoveObject(-0.35f, 0f)
-                                    "move_right" -> com.jarvis.assistant.hologram.HologramVoiceAction.MoveObject(0.35f, 0f)
-                                    "change_color" -> com.jarvis.assistant.hologram.HologramVoiceAction.ChangeColor(valStr.ifBlank { "#FACC15" })
-                                    "save" -> com.jarvis.assistant.hologram.HologramVoiceAction.SaveProject
-                                    else -> com.jarvis.assistant.hologram.HologramVoiceAction.CreateModel(valStr)
-                                }
-                                com.jarvis.assistant.hologram.HologramEventBus.emit(evt)
-                                result.put("success", true)
-                                result.put("message", "Executed hologram action '$action'.")
-                            }
                         }
                     }
 
@@ -3632,7 +3536,6 @@ class JarvisConversationService : Service() {
         elevenLabsTurnJob = null
         isElevenLabsTurnInProgress = false
         cancelAllActiveTools()
-        setDanceMode(false)
         com.jarvis.assistant.audio.StageSongPlayer.stop()
         SpeechCoordinator.stopAll()
         SpeechCoordinator.resetDedup()
@@ -3662,73 +3565,6 @@ class JarvisConversationService : Service() {
         _audioLevel.value = 0f
         _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
         headsetAudioRouter?.stop()
-    }
-
-    private fun processUniversalAiVoiceTurn(pcmAudio: ByteArray) {
-        val prefs = (application as? JarvisApp)?.preferences ?: return
-        serviceScope.launch(Dispatchers.IO) {
-            try {
-                val recognizedText = withContext(Dispatchers.Default) {
-                    val model = VoskModelManager.model ?: return@withContext ""
-                    Recognizer(model, 16000f).use { rec ->
-                        rec.acceptWaveForm(pcmAudio, pcmAudio.size)
-                        val json = JSONObject(rec.finalResult)
-                        json.optString("text", "").trim()
-                    }
-                }
-                if (recognizedText.isBlank()) {
-                    withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
-                    return@launch
-                }
-
-                withContext(Dispatchers.Main) {
-                    _liveUserTranscript.value = recognizedText
-                }
-                checkAndExecuteCommand(recognizedText)
-                if (hasExecutedCommandInCurrentTurn) {
-                    withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
-                    return@launch
-                }
-
-                val app = application as JarvisApp
-                val mem = app.memoryManager.getSystemPromptContext()
-                val activeMode = com.jarvis.assistant.ai.ModeManager.getActiveMode(prefs)
-                val sysPrompt = com.jarvis.assistant.ai.ModeManager.buildIsolatedSystemPrompt(
-                    prefs = prefs,
-                    memoryContext = mem,
-                    isTorchOn = app.phoneControlManager.isTorchOn
-                )
-                val scopedHistory = com.jarvis.assistant.ai.ModeManager.getScopedHistory(activeMode)
-                val res = com.jarvis.assistant.ai.AiProviderManager.chat(
-                    com.jarvis.assistant.ai.AiChatRequest(
-                        systemPrompt = sysPrompt,
-                        userMessage = recognizedText,
-                        history = scopedHistory,
-                        stream = false
-                    ),
-                    prefs
-                )
-                withContext(Dispatchers.Main) {
-                    thinkingTimeoutJob?.cancel()
-                    if (res.success) {
-                        com.jarvis.assistant.ai.ModeManager.recordTurnForActiveMode(recognizedText, res.text, activeMode)
-                        _liveAssistantResponse.value = res.text
-                        app.chatRepository.addTurn(recognizedText, res.text)
-                        app.memoryManager.addShortTermTurn(recognizedText, res.text)
-                        setConversationState(ConversationState.SPEAKING)
-                        speakUnifiedOffline(res.text, "universal_ai")
-                        setConversationState(ConversationState.IDLE)
-                    } else {
-                        setConversationState(ConversationState.IDLE)
-                        val msg = res.errorMessage ?: "AI provider connection error"
-                        serviceScope.launch { _events.emit(msg) }
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w("JarvisService", "Universal AI voice turn error: ${e.message}")
-                withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
-            }
-        }
     }
 
     private fun buildAutoGreetingCue(personality: String): String {

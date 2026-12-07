@@ -193,64 +193,12 @@ class ChatFragment : Fragment() {
 
         if (text.isBlank()) return
 
+        if (!JarvisConversationService.isServiceRunning()) {
+            (activity as? MainActivity)?.handleMicOrOrbClick()
+        }
+
+        JarvisConversationService.sendTextMessage(text)
         binding.etMessageInput.text?.clear()
-        val app = JarvisApp.instance
-        val activeProvider = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderType(app.preferences)
-        val useLiveWebSocket = (activeProvider == com.jarvis.assistant.ai.AiProviderType.GEMINI) &&
-            JarvisConversationService.isServiceRunning() &&
-            JarvisConversationService.isSessionOn.value
-
-        if (useLiveWebSocket) {
-            JarvisConversationService.sendTextMessage(text)
-            return
-        }
-
-        // Route via centralized Universal AI Provider Manager (FreeModel, Custom OpenAI, or Gemini REST)
-        val providerLabel = com.jarvis.assistant.ai.AiProviderManager.getActiveProviderDisplayName(app.preferences)
-        val appCtx = requireContext().applicationContext
-        binding.btnSendMessage.isEnabled = false
-        binding.tvChatSubtitle.text = "$providerLabel • Thinking..."
-        viewLifecycleOwner.lifecycleScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                val mem = app.memoryManager.getSystemPromptContext()
-                val activeMode = com.jarvis.assistant.ai.ModeManager.getActiveMode(app.preferences)
-                val sysPrompt = com.jarvis.assistant.ai.ModeManager.buildIsolatedSystemPrompt(
-                    prefs = app.preferences,
-                    memoryContext = mem
-                )
-                val scopedHistory = com.jarvis.assistant.ai.ModeManager.getScopedHistory(activeMode)
-                com.jarvis.assistant.ai.AiProviderManager.chat(
-                    com.jarvis.assistant.ai.AiChatRequest(
-                        systemPrompt = sysPrompt,
-                        userMessage = text,
-                        history = scopedHistory,
-                        stream = true
-                    ),
-                    app.preferences
-                )
-            }
-            if (_binding != null) {
-                binding.btnSendMessage.isEnabled = true
-                binding.tvChatSubtitle.text = "MYRA • $providerLabel • ${res.modelId}"
-            }
-            if (res.success) {
-                com.jarvis.assistant.ai.ModeManager.recordTurnForActiveMode(text, res.text)
-                app.chatRepository.addTurn(text, res.text)
-                app.memoryManager.addShortTermTurn(text, res.text)
-                IndianFemaleVoiceSpeaker.speak(
-                    context = appCtx,
-                    utteranceId = "ai_chat_${System.currentTimeMillis()}",
-                    text = res.text,
-                    languageCode = if (app.preferences.language.equals("English", true)) "en" else "hi",
-                    allowOverMusic = true,
-                    respectDnd = false,
-                    bypassBusyGuard = true
-                )
-            } else {
-                val err = res.errorMessage ?: "Connection failed"
-                Toast.makeText(appCtx, "$providerLabel Error: $err", Toast.LENGTH_LONG).show()
-            }
-        }
     }
 
     private fun sendMediaMessage(uri: Uri, label: String, question: String) {

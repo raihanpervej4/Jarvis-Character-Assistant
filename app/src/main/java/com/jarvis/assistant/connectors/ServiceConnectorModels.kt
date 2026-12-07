@@ -1,5 +1,13 @@
 package com.jarvis.assistant.connectors
 
+enum class ConnectorCategory(val label: String) {
+    ALL("Sab"),
+    MESSAGING("Messaging"),
+    SOCIAL("Social"),
+    MEDIA("Media"),
+    DEVELOPER("Developer")
+}
+
 /**
  * Exact 10 official integrations supported by the Connectors Hub.
  */
@@ -14,7 +22,8 @@ enum class ServiceConnectorId(
     val permissionsSummary: String,
     val setupGuideUrl: String,
     val badgeShort: String,
-    val accentHex: String
+    val accentHex: String,
+    val category: ConnectorCategory
 ) {
     WHATSAPP(
         storageKey = "whatsapp_cloud",
@@ -27,7 +36,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires Meta Business Cloud API token + Phone Number ID (whatsapp_business_messaging).",
         setupGuideUrl = "https://developers.facebook.com/docs/whatsapp/cloud-api",
         badgeShort = "WA",
-        accentHex = "#10B981"
+        accentHex = "#10B981",
+        category = ConnectorCategory.MESSAGING
     ),
     INSTAGRAM(
         storageKey = "instagram_graph",
@@ -40,7 +50,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires Meta OAuth scopes: instagram_basic, instagram_manage_messages, instagram_manage_comments.",
         setupGuideUrl = "https://developers.facebook.com/docs/instagram-api",
         badgeShort = "IG",
-        accentHex = "#EC4899"
+        accentHex = "#EC4899",
+        category = ConnectorCategory.SOCIAL
     ),
     TELEGRAM(
         storageKey = "telegram_bot",
@@ -53,7 +64,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Uses BotFather token with getMe, getUpdates, and sendMessage permissions.",
         setupGuideUrl = "https://core.telegram.org/bots/api",
         badgeShort = "TG",
-        accentHex = "#38BDF8"
+        accentHex = "#38BDF8",
+        category = ConnectorCategory.MESSAGING
     ),
     YOUTUBE(
         storageKey = "youtube_data",
@@ -66,7 +78,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires Google OAuth scope (youtube.readonly) for your channel or Data API v3 key for search & public info.",
         setupGuideUrl = "https://developers.google.com/youtube/v3",
         badgeShort = "YT",
-        accentHex = "#EF4444"
+        accentHex = "#EF4444",
+        category = ConnectorCategory.MEDIA
     ),
     GITHUB(
         storageKey = "github_rest",
@@ -79,7 +92,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires repo and read:user scopes to list repositories and issues.",
         setupGuideUrl = "https://github.com/settings/tokens",
         badgeShort = "GH",
-        accentHex = "#A78BFA"
+        accentHex = "#A78BFA",
+        category = ConnectorCategory.DEVELOPER
     ),
     TERMUX(
         storageKey = "termux_intent",
@@ -92,7 +106,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Checks Termux app installation (`com.termux`), `com.termux.permission.RUN_COMMAND`, and Termux external-apps allow-external-apps=true setting.",
         setupGuideUrl = "https://wiki.termux.com/wiki/Intents_and_Hooks",
         badgeShort = ">_",
-        accentHex = "#22C55E"
+        accentHex = "#22C55E",
+        category = ConnectorCategory.DEVELOPER
     ),
     SPOTIFY(
         storageKey = "spotify_web",
@@ -105,7 +120,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires OAuth scopes: user-read-currently-playing, user-modify-playback-state, user-read-playback-state.",
         setupGuideUrl = "https://developer.spotify.com/dashboard",
         badgeShort = "SP",
-        accentHex = "#1DB954"
+        accentHex = "#1DB954",
+        category = ConnectorCategory.MEDIA
     ),
     GMAIL(
         storageKey = "gmail_api",
@@ -118,7 +134,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires Google OAuth scopes: gmail.readonly or gmail.modify to read and manage messages.",
         setupGuideUrl = "https://developers.google.com/gmail/api",
         badgeShort = "GM",
-        accentHex = "#F59E0B"
+        accentHex = "#F59E0B",
+        category = ConnectorCategory.MESSAGING
     ),
     FACEBOOK(
         storageKey = "facebook_graph",
@@ -131,7 +148,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires Meta OAuth scopes: pages_show_list, pages_read_engagement, pages_messaging.",
         setupGuideUrl = "https://developers.facebook.com/docs/graph-api",
         badgeShort = "FB",
-        accentHex = "#3B82F6"
+        accentHex = "#3B82F6",
+        category = ConnectorCategory.SOCIAL
     ),
     PINTEREST(
         storageKey = "pinterest_v5",
@@ -144,7 +162,8 @@ enum class ServiceConnectorId(
         permissionsSummary = "Requires Pinterest OAuth scopes: user_accounts:read, boards:read, pins:read, pins:write.",
         setupGuideUrl = "https://developers.pinterest.com/docs/api/v5",
         badgeShort = "PT",
-        accentHex = "#F43F5E"
+        accentHex = "#F43F5E",
+        category = ConnectorCategory.SOCIAL
     )
 }
 

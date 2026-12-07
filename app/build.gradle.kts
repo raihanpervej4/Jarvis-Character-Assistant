@@ -39,8 +39,8 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 157
-        versionName = "2.3.0"
+        versionCode = 158
+        versionName = "2.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DEVELOPER_NAME", buildConfigString(developerName.ifBlank { "Unverified developer" }))
@@ -90,7 +90,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("mp4", "tflite", "task")
+        noCompress += listOf("mp4")
     }
 
     lint {
@@ -145,13 +145,6 @@ dependencies {
 
     // WorkManager for deferrable WhatsApp housekeeping tasks
     implementation("androidx.work:work-runtime-ktx:2.9.1")
-
-    // CameraX & MediaPipe Hand Landmarker for Holographic Workspace
-    implementation("androidx.camera:camera-core:1.3.4")
-    implementation("androidx.camera:camera-camera2:1.3.4")
-    implementation("androidx.camera:camera-lifecycle:1.3.4")
-    implementation("androidx.camera:camera-view:1.3.4")
-    implementation("com.google.mediapipe:tasks-vision:0.10.14")
 
     testImplementation("junit:junit:4.13.2")
 }

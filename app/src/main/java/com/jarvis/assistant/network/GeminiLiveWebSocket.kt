@@ -628,42 +628,6 @@ class GeminiLiveWebSocket(
                             })
                         })
 
-                        // 14d. trigger_character_dance
-                        put(JSONObject().apply {
-                            put("name", "trigger_character_dance")
-                            put("description", "Starts or stops the character's dance animation with music on the Home Screen ONLY when the user explicitly asks to dance ('dance karo', 'nach karo', 'dance koro', 'dance band karo', 'stop dancing').")
-                            put("parameters", JSONObject().apply {
-                                put("type", "OBJECT")
-                                put("properties", JSONObject().apply {
-                                    put("action", JSONObject().apply {
-                                        put("type", "STRING")
-                                        put("description", "'start' to dance and play the dance song, or 'stop' to return to calm standing pose.")
-                                    })
-                                })
-                                put("required", JSONArray().put("action"))
-                            })
-                        })
-
-                        // 14e. create_3d_website
-                        put(JSONObject().apply {
-                            put("name", "create_3d_website")
-                            put("description", "Generates an interactive 3D website using Three.js from the user's voice command and opens it immediately (e.g. '3D website banao', 'create 3D website for gaming', 'ekta 3D website baniye dao').")
-                            put("parameters", JSONObject().apply {
-                                put("type", "OBJECT")
-                                put("properties", JSONObject().apply {
-                                    put("title", JSONObject().apply {
-                                        put("type", "STRING")
-                                        put("description", "Title or topic of the 3D website requested by the user.")
-                                    })
-                                    put("theme", JSONObject().apply {
-                                        put("type", "STRING")
-                                        put("description", "Optional color theme: cyber, flame, gold, emerald.")
-                                    })
-                                })
-                                put("required", JSONArray().put("title"))
-                            })
-                        })
-
                         // 14f. configure_stranger_guard
                         put(JSONObject().apply {
                             put("name", "configure_stranger_guard")
@@ -705,26 +669,6 @@ class GeminiLiveWebSocket(
                                     })
                                 })
                                 put("required", JSONArray().put("service").put("action"))
-                            })
-                        })
-
-                        // 14h. hologram_workspace_control
-                        put(JSONObject().apply {
-                            put("name", "hologram_workspace_control")
-                            put("description", "Opens or controls MYRA Tony Stark 3D Holographic Workspace via voice ('I am building a project', 'start hologram mode', 'open 3D workspace', 'add a new tool to my hand', 'create a 3D model', 'rotate this object', 'zoom in', 'move left', 'change hologram color', 'add a scanner', 'save this project').")
-                            put("parameters", JSONObject().apply {
-                                put("type", "OBJECT")
-                                put("properties", JSONObject().apply {
-                                    put("action", JSONObject().apply {
-                                        put("type", "STRING")
-                                        put("description", "open, create_model, rotate, zoom_in, zoom_out, move_left, move_right, change_color, install_tool, or save.")
-                                    })
-                                    put("value", JSONObject().apply {
-                                        put("type", "STRING")
-                                        put("description", "Optional tool name, model name, or color hex.")
-                                    })
-                                })
-                                put("required", JSONArray().put("action"))
                             })
                         })
 
