@@ -40,30 +40,9 @@ class CompanionBackgroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val app = applicationContext as? JarvisApp
-        if (app != null && !app.proactiveCompanionManager.settings.isAutoSpeakingEnabled) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
-        val notification = buildNotification()
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not elevate CompanionBackgroundService to foreground", e)
-        }
-
-        app?.batteryVoiceMonitor?.start()
-        startTicker()
-        return START_STICKY
+        // Smart Companion proactive background service disabled — immediately stop without showing foreground notification.
+        stopSelf()
+        return START_NOT_STICKY
     }
 
     private fun startTicker() {
@@ -132,21 +111,7 @@ class CompanionBackgroundService : Service() {
         fun syncWithSettings(context: Context, enabled: Boolean) {
             val appCtx = context.applicationContext
             val intent = Intent(appCtx, CompanionBackgroundService::class.java)
-            try {
-                if (enabled) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        appCtx.startForegroundService(intent)
-                    } else {
-                        appCtx.startService(intent)
-                    }
-                } else {
-                    appCtx.stopService(intent)
-                }
-            } catch (e: Exception) {
-                // Background start restrictions on Android 12+ if called from WorkManager/background:
-                // BatteryVoiceMonitor and WorkManager still run in-process without crashing.
-                Log.d(TAG, "CompanionBackgroundService sync deferred: ${e.message}")
-            }
+            runCatching { appCtx.stopService(intent) }
         }
     }
 }

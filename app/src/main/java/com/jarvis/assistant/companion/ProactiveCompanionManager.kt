@@ -57,22 +57,15 @@ class ProactiveCompanionManager(context: Context) {
 
     fun syncBackgroundExecution() {
         CompanionCheckInWorker.schedule(appContext)
-        CompanionBackgroundService.syncWithSettings(appContext, settings.isAutoSpeakingEnabled)
+        CompanionBackgroundService.syncWithSettings(appContext, enabled = false)
         refreshStatusOnly()
     }
 
     fun refreshStatusOnly() {
-        val quiet = settings.isWithinQuietHours()
-        val enabled = settings.isAutoSpeakingEnabled
-        val label = when {
-            !enabled -> "Paused (Auto Speaking OFF)"
-            quiet -> "Quiet Hours Active"
-            else -> "Active • Ready for Boss"
-        }
         _status.value = _status.value.copy(
-            active = enabled && !quiet,
-            statusText = label,
-            quietHoursNow = quiet
+            active = false,
+            statusText = "Disabled (User-Controlled Only)",
+            quietHoursNow = settings.isWithinQuietHours()
         )
     }
 
@@ -85,22 +78,8 @@ class ProactiveCompanionManager(context: Context) {
     }
 
     fun announceStartupWelcomeIfAppropriate() {
-        if (welcomeSpokenInProcess) return
-        if (!settings.isAutoSpeakingEnabled || !settings.isWelcomeEnabled) return
-        if (settings.isWithinQuietHours()) {
-            refreshStatusOnly()
-            return
-        }
-        welcomeSpokenInProcess = true
-        scope.launch {
-            val dialogue = CompanionDialogueEngine.pickWelcomeDialogue(
-                languageSetting = settings.companionLanguage,
-                recentPhrases = settings.getRecentDialogues(),
-                rotationIndex = nextRotation(),
-                personality = activePersonality()
-            )
-            speakDialogue("welcome", dialogue)
-        }
+        // Startup automatic welcome disabled: assistant responds only when user speaks or interacts.
+        refreshStatusOnly()
     }
 
     fun speakSampleCheckInNow(): Boolean {
@@ -114,8 +93,10 @@ class ProactiveCompanionManager(context: Context) {
     }
 
     suspend fun evaluateProactiveSchedule(triggerSource: String = "ticker") {
+        // Automatic check-ins, greetings, battery alerts, hydration/sleep/health reminders are disabled at source.
         refreshStatusOnly()
-        if (!settings.isAutoSpeakingEnabled) return
+        return
+    }
 
         val nowCal = Calendar.getInstance()
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(nowCal.time)

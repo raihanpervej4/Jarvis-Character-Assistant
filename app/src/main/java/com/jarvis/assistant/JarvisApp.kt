@@ -106,7 +106,7 @@ class JarvisApp : Application() {
         smartNotificationReaderManager = SmartNotificationReaderManager(this)
         smartVoiceCaller = SmartVoiceCaller(this, contactResolver)
         batteryVoiceMonitor = BatteryVoiceMonitor(this, proactiveCompanionManager.settings)
-        batteryVoiceMonitor.start()
+        batteryVoiceMonitor.stop()
         proactiveCompanionManager.syncBackgroundExecution()
 
         // Command Engine
@@ -128,7 +128,6 @@ class JarvisApp : Application() {
                 startedActivities++
                 if (startedActivities == 1) {
                     _isAppForeground.value = true
-                    proactiveCompanionManager.announceStartupWelcomeIfAppropriate()
                     proactiveCompanionManager.syncBackgroundExecution()
                 }
             }

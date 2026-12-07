@@ -48,28 +48,8 @@ class BatteryVoiceMonitor(
 
     @Synchronized
     fun start() {
-        if (registered) return
-        val sticky = appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        if (sticky != null) {
-            val plugged = sticky.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
-            val pct = computePercentage(sticky)
-            lastPluggedState = plugged
-            if (pct in 1..10) announced10PercentInDischargeCycle = true
-            if (pct >= 100) announced100PercentInChargeCycle = true
-        }
-
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_BATTERY_CHANGED)
-            addAction(Intent.ACTION_POWER_CONNECTED)
-            addAction(Intent.ACTION_POWER_DISCONNECTED)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            appContext.registerReceiver(batteryReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            appContext.registerReceiver(batteryReceiver, filter)
-        }
-        registered = true
-        Log.i(TAG, "BatteryVoiceMonitor started (baseline plugged=$lastPluggedState)")
+        // Automatic battery voice announcements are permanently disabled (user-controlled AI only).
+        stop()
     }
 
     @Synchronized

@@ -20,15 +20,8 @@ class CompanionCheckInWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        return try {
-            val app = applicationContext as? JarvisApp ?: return Result.success()
-            app.batteryVoiceMonitor.start()
-            app.proactiveCompanionManager.evaluateProactiveSchedule("workmanager")
-            Result.success()
-        } catch (e: Exception) {
-            Log.e(TAG, "Companion worker error", e)
-            Result.retry()
-        }
+        // Automatic background check-ins disabled (user-controlled assistant only).
+        return Result.success()
     }
 
     companion object {
@@ -37,15 +30,9 @@ class CompanionCheckInWorker(
 
         fun schedule(context: Context) {
             try {
-                val request = PeriodicWorkRequestBuilder<CompanionCheckInWorker>(15, TimeUnit.MINUTES)
-                    .build()
-                WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-                    UNIQUE_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.KEEP,
-                    request
-                )
+                WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
             } catch (e: Exception) {
-                Log.w(TAG, "Unable to schedule CompanionCheckInWorker", e)
+                Log.w(TAG, "Unable to cancel CompanionCheckInWorker", e)
             }
         }
     }

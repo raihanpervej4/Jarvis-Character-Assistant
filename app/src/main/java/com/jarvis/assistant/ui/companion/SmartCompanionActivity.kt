@@ -69,7 +69,13 @@ class SmartCompanionActivity : AppCompatActivity() {
 
         binding.switchAutoSpeaking.setOnCheckedChangeListener { _, checked ->
             if (suppressCallbacks) return@setOnCheckedChangeListener
-            settings.isAutoSpeakingEnabled = checked
+            if (checked) {
+                Toast.makeText(this, "Automatic Smart Companion is disabled (User-Controlled Mode).", Toast.LENGTH_SHORT).show()
+                suppressCallbacks = true
+                binding.switchAutoSpeaking.isChecked = false
+                suppressCallbacks = false
+            }
+            settings.isAutoSpeakingEnabled = false
             manager.syncBackgroundExecution()
         }
 

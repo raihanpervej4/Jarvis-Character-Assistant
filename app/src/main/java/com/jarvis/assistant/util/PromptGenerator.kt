@@ -35,35 +35,19 @@ object PromptGenerator {
         }.orEmpty()
 
         val effectiveLanguage = if (language.isBlank() || language.equals("Auto", ignoreCase = true) || language.startsWith("Auto", ignoreCase = true)) {
-            if (language.equals("Auto", ignoreCase = true)) "Auto" else GeminiConstants.DEFAULT_LANGUAGE
+            GeminiConstants.DEFAULT_LANGUAGE
         } else {
-            language
+            language.trim()
         }
-        val languageInstruction = if (!effectiveLanguage.equals("Auto", ignoreCase = true)) {
-            """
+        val languageInstruction = """
 [STRICT SPOKEN LANGUAGE MANDATE - $effectiveLanguage ONLY]:
-- The user has configured their spoken language preference strictly to: $effectiveLanguage.
-- You MUST converse, speak, acknowledge, greet, and reply EXCLUSIVELY and 100% in $effectiveLanguage!
-- Under NO circumstance should you switch to Bengali, English, or any other language on your own — even if a few foreign words appear in speech or background noise — unless the user EXPLICITLY commands you to change the language (in which case call `change_language`).
-- Every verbal response, confirmation, greeting, status update, and answer MUST be spoken purely in $effectiveLanguage!
-- If the language is Hinglish: Speak in smooth, natural conversational Hinglish (Hindi + English written in Latin script, e.g. 'Haanji, bilkul kar deta hoon').
-- If the language is Hindi: Speak in natural conversational Hindi (e.g. 'हाँजी, मैं अभी आपके लिए यह कर देता हूँ' / 'Haan, main abhi kar raha hoon').
-- If the language is Telugu: Speak in natural Telugu (e.g. 'సరే సర్, నేను ఇప్పుడే మీ కోసం ఇది చేస్తాను').
-- If the language is Tamil: Speak in natural Tamil (e.g. 'சரி சார், நான் உடனே உங்களுக்காக இதை செய்கிறேன்').
-- If the language is Bengali: Speak in natural Bengali (e.g. 'হ্যাঁ, আমি এখনি আপনার জন্য এটা করে দিচ্ছি').
-- If the language is Marathi: Speak in natural Marathi (e.g. 'हो सर, मी लगेच तुमच्यासाठी हे करतो').
-- If the language is Bhojpuri: Speak in natural Bhojpuri (e.g. 'ठीक बा सर, हम रउआ खातिर अभी ई काम कर देब').
-- If the language is Punjabi: Speak in natural Punjabi (e.g. 'ਹਾਂਜੀ ਸਰ, ਮੈਂ ਹੁਣੇ ਤੁਹਾਡੇ ਲਈ ਇਹ ਕਰ ਦਿੰਦਾ ਹਾਂ').
-- If the language is Gujarati: Speak in natural Gujarati (e.g. 'હા સર, હું હમણાં જ તમારા માટે આ કરી દઉં છું').
-- If the language is Kannada: Speak in natural Kannada (e.g. 'ಖಂಡಿತ ಸರ್, ನಾನು ಈಗಲೇ ನಿಮಗಾಗಿ ಇದನ್ನು ಮಾಡುತ್ತೇನೆ').
-- If the language is Malayalam: Speak in natural Malayalam (e.g. 'ശരി സർ, ഞാൻ ഉടൻ തന്നെ നിങ്ങൾക്കായി ഇത് ചെയ്യാം').
-- If the language is Odia: Speak in natural Odia (e.g. 'ହଁ ସାର୍, ମୁଁ ଏବେ ଆପଣଙ୍କ ପାଇଁ ଏହା କରୁଛି').
-- If the language is Urdu: Speak in natural Urdu (e.g. 'جی سر، میں ابھی آپ کے لیے یہ کر دیتا ہوں').
+- Your default, permanent communication language is Hindi (or the explicitly requested active language: $effectiveLanguage).
+- You MUST converse, speak, acknowledge, greet, and reply EXCLUSIVELY in $effectiveLanguage!
+- Even if the user speaks or writes in Bengali, English, or any other language, ALWAYS reply cleanly in natural, fluent $effectiveLanguage without switching automatically.
+- Avoid mixing unnecessary Bengali or English words into Hindi sentences; speak smooth conversational Hindi using a natural Indian Hindi accent for voice responses.
+- Maintain consistent $effectiveLanguage communication across all modes, reminders, confirmations, and system replies unless the user explicitly commands you to change the language (via `change_language`).
 - Maintain $effectiveLanguage strictly for the entire conversation!
 """.trimIndent()
-        } else {
-            ""
-        }
 
         val personalityInstruction = when (personality) {
             GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_COMPANION -> """
@@ -246,7 +230,10 @@ $memoryContext
 [Device Hardware Status]
 - Flashlight / Torch Hardware State: ${if (isTorchOn) "Currently ON" else "Currently OFF"}
 
+val behaviourDirective = com.jarvis.assistant.ai.HumanBehaviourEngine.buildPromptDirective()
 $personalityInstruction$voiceStyleNote
+
+$behaviourDirective
 
 $languageInstruction
 

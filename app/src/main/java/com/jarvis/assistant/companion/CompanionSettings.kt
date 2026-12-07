@@ -19,14 +19,14 @@ data class CompanionReminder(
 )
 
 data class CompanionConfig(
-    val autoSpeakingEnabled: Boolean = true,
-    val companionLanguage: String = CompanionSettings.LANG_AUTO,
-    val welcomeEnabled: Boolean = true,
-    val morningGreetingEnabled: Boolean = true,
-    val dailyCheckInEnabled: Boolean = true,
-    val batteryAlertEnabled: Boolean = true,
-    val remindersEnabled: Boolean = true,
-    val goodNightEnabled: Boolean = true,
+    val autoSpeakingEnabled: Boolean = false,
+    val companionLanguage: String = CompanionSettings.LANG_HINDI,
+    val welcomeEnabled: Boolean = false,
+    val morningGreetingEnabled: Boolean = false,
+    val dailyCheckInEnabled: Boolean = false,
+    val batteryAlertEnabled: Boolean = false,
+    val remindersEnabled: Boolean = false,
+    val goodNightEnabled: Boolean = false,
     val speakingFrequencyMinutes: Int = 10,
     val quietHoursEnabled: Boolean = true,
     val quietStartHour: Int = 23,
@@ -45,40 +45,57 @@ class CompanionSettings(context: Context) {
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     private val gson = Gson()
 
+    init {
+        // One-time upgrade enforcement: disable all automatic/unsolicited companion alerts & enforce Hindi
+        if (!prefs.getBoolean(KEY_PROACTIVE_DISABLED_MIGRATION, false)) {
+            prefs.edit()
+                .putBoolean(KEY_AUTO_SPEAKING, false)
+                .putBoolean(KEY_WELCOME, false)
+                .putBoolean(KEY_MORNING, false)
+                .putBoolean(KEY_CHECK_IN, false)
+                .putBoolean(KEY_BATTERY_ALERT, false)
+                .putBoolean(KEY_REMINDERS, false)
+                .putBoolean(KEY_GOOD_NIGHT, false)
+                .putString(KEY_LANGUAGE, LANG_HINDI)
+                .putBoolean(KEY_PROACTIVE_DISABLED_MIGRATION, true)
+                .apply()
+        }
+    }
+
     private val _config = MutableStateFlow(readConfig())
     val config: StateFlow<CompanionConfig> = _config.asStateFlow()
 
     var isAutoSpeakingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_AUTO_SPEAKING, true)
-        set(value) { prefs.edit().putBoolean(KEY_AUTO_SPEAKING, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_AUTO_SPEAKING, false)
+        set(value) { prefs.edit().putBoolean(KEY_AUTO_SPEAKING, false).apply(); publish() }
 
     var companionLanguage: String
-        get() = prefs.getString(KEY_LANGUAGE, LANG_AUTO)?.ifBlank { LANG_AUTO } ?: LANG_AUTO
-        set(value) { prefs.edit().putString(KEY_LANGUAGE, value.trim().ifBlank { LANG_AUTO }).apply(); publish() }
+        get() = prefs.getString(KEY_LANGUAGE, LANG_HINDI)?.ifBlank { LANG_HINDI } ?: LANG_HINDI
+        set(value) { prefs.edit().putString(KEY_LANGUAGE, value.trim().ifBlank { LANG_HINDI }).apply(); publish() }
 
     var isWelcomeEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WELCOME, true)
-        set(value) { prefs.edit().putBoolean(KEY_WELCOME, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_WELCOME, false)
+        set(value) { prefs.edit().putBoolean(KEY_WELCOME, false).apply(); publish() }
 
     var isMorningGreetingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MORNING, true)
-        set(value) { prefs.edit().putBoolean(KEY_MORNING, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_MORNING, false)
+        set(value) { prefs.edit().putBoolean(KEY_MORNING, false).apply(); publish() }
 
     var isDailyCheckInEnabled: Boolean
-        get() = prefs.getBoolean(KEY_CHECK_IN, true)
-        set(value) { prefs.edit().putBoolean(KEY_CHECK_IN, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_CHECK_IN, false)
+        set(value) { prefs.edit().putBoolean(KEY_CHECK_IN, false).apply(); publish() }
 
     var isBatteryAlertEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BATTERY_ALERT, true)
-        set(value) { prefs.edit().putBoolean(KEY_BATTERY_ALERT, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_BATTERY_ALERT, false)
+        set(value) { prefs.edit().putBoolean(KEY_BATTERY_ALERT, false).apply(); publish() }
 
     var isRemindersEnabled: Boolean
-        get() = prefs.getBoolean(KEY_REMINDERS, true)
-        set(value) { prefs.edit().putBoolean(KEY_REMINDERS, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_REMINDERS, false)
+        set(value) { prefs.edit().putBoolean(KEY_REMINDERS, false).apply(); publish() }
 
     var isGoodNightEnabled: Boolean
-        get() = prefs.getBoolean(KEY_GOOD_NIGHT, true)
-        set(value) { prefs.edit().putBoolean(KEY_GOOD_NIGHT, value).apply(); publish() }
+        get() = prefs.getBoolean(KEY_GOOD_NIGHT, false)
+        set(value) { prefs.edit().putBoolean(KEY_GOOD_NIGHT, false).apply(); publish() }
 
     var speakingFrequencyMinutes: Int
         get() = prefs.getInt(KEY_FREQUENCY_MIN, 10).coerceIn(2, 360)
@@ -201,9 +218,11 @@ class CompanionSettings(context: Context) {
         private const val KEY_LAST_MEMORY_REMINDER_DATE = "comp_last_mem_rem_date"
         private const val KEY_RECENT_DIALOGUES = "comp_recent_dialogues"
         private const val KEY_REMINDERS_JSON = "comp_reminders_json"
+        private const val KEY_PROACTIVE_DISABLED_MIGRATION = "comp_proactive_disabled_v27"
 
+        const val LANG_HINDI = "Hindi"
         const val LANG_AUTO = "Auto (HI + BN + EN)"
-        val SUPPORTED_LANGUAGES = listOf(LANG_AUTO, "Hindi", "Bengali", "English")
+        val SUPPORTED_LANGUAGES = listOf(LANG_HINDI, "Bengali", "English", LANG_AUTO)
         val FREQUENCY_OPTIONS_MINUTES = listOf(2, 5, 10, 15, 30, 60, 120, 180)
 
         fun isMinuteInQuietWindow(minuteOfDay: Int, startMinute: Int, endMinute: Int): Boolean {

@@ -288,10 +288,15 @@ class AppPreferences(context: Context) {
     var language: String
         get() {
             val stored = prefs.getString(KEY_LANGUAGE, GeminiConstants.DEFAULT_LANGUAGE) ?: GeminiConstants.DEFAULT_LANGUAGE
-            return if (stored.contains("Auto", ignoreCase = true)) "Auto" else stored
+            return if (stored.isBlank() || stored.contains("Auto", ignoreCase = true)) GeminiConstants.DEFAULT_LANGUAGE else stored
         }
         set(value) {
-            val clean = if (value.contains("Auto", ignoreCase = true)) "Auto" else value.trim()
+            val trimmed = value.trim()
+            val clean = if (trimmed.isBlank() || trimmed.contains("Auto", ignoreCase = true)) {
+                GeminiConstants.DEFAULT_LANGUAGE
+            } else {
+                trimmed
+            }
             prefs.edit().putString(KEY_LANGUAGE, clean).apply()
         }
 

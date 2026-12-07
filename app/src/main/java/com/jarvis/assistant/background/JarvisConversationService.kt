@@ -233,6 +233,7 @@ class JarvisConversationService : Service() {
 
         fun sendTextMessage(text: String) {
             val instance = activeInstance ?: return
+            com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(text)
             instance.liveWebSocket?.sendClientContent(text)
             JarvisApp.instance.chatRepository.addTurn(text, "")
         }
@@ -741,6 +742,7 @@ class JarvisConversationService : Service() {
     private fun beginActiveConversation(wakeTriggered: Boolean = false) {
         if (_isSessionOn.value) return
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
+        com.jarvis.assistant.ai.HumanBehaviourEngine.resetSessionContext()
         isAutonomousContinuationTurn = false
         synchronized(autonomousAudioLock) {
             autonomousAudioBuffer.clear()
@@ -904,18 +906,9 @@ class JarvisConversationService : Service() {
                                     setConversationState(ConversationState.IDLE)
                                 }
                                 if (isPendingWakeGreeting || !hasAutoGreetedThisSession) {
+                                    // User-controlled mode: never initiate unsolicited speech automatically on connect/wake.
                                     isPendingWakeGreeting = false
                                     hasAutoGreetedThisSession = true
-                                    serviceScope.launch {
-                                        delay(220L)
-                                        if (liveWebSocket?.isSessionReady() == true &&
-                                            !hasSpeechInCurrentUtterance &&
-                                            _conversationState.value == ConversationState.IDLE
-                                        ) {
-                                            lastAutoPromptSentAtMs = System.currentTimeMillis()
-                                            liveWebSocket?.sendClientContent(buildAutoGreetingCue(preferences.personality))
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -1007,6 +1000,7 @@ class JarvisConversationService : Service() {
                             spontaneousSilentPauseCount = 0
                             val trimmed = textChunk.trim()
                             if (trimmed.isNotEmpty()) {
+                                com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(trimmed)
                                 val startsNewUserTurn = currentTurnUserText.isEmpty()
                                 val answeringTaskBlocker = startsNewUserTurn && isAutonomousTaskRunning && autonomousWaitingForUser
                                 if (answeringTaskBlocker) {
@@ -3529,6 +3523,9 @@ class JarvisConversationService : Service() {
             app?.memoryManager?.learnPreferencesFromConversation(query)
         }
 
+        if (reply.isNotEmpty()) {
+            com.jarvis.assistant.ai.HumanBehaviourEngine.recordAssistantReply(reply)
+        }
         if ((reply.isNotEmpty() || query.isNotEmpty()) && app != null) {
             val isOwnerCheckPassed = !preferences.isOwnerVoiceEnabled || !preferences.hasOwnerVoiceProfile() || isCurrentTurnOwnerVoiceVerified
             if (isOwnerCheckPassed) {
@@ -3656,18 +3653,8 @@ class JarvisConversationService : Service() {
                     continue
                 }
 
-                // Spontaneous human-like continuation when user listens quietly
-                val canTalkSpontaneously = liveWebSocket?.isSessionReady() == true &&
-                    _conversationState.value == ConversationState.IDLE &&
-                    !isElevenLabsTurnInProgress &&
-                    (audioPlayer?.isPlaying() != true) &&
-                    !com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking() &&
-                    !hasSpeechInCurrentUtterance &&
-                    !isAutonomousTaskRunning &&
-                    !com.jarvis.assistant.audio.StageSongPlayer.isPlaying() &&
-                    !userRequestedQuietInSession &&
-                    hasAutoGreetedThisSession &&
-                    spontaneousSilentPauseCount < 6
+                // User-controlled mode: never trigger unsolicited follow-up speech during silence.
+                val canTalkSpontaneously = false
 
                 if (canTalkSpontaneously) {
                     val lastActivity = maxOf(lastPlaybackEndTime, maxOf(lastUserSpeechDetectedTime, lastAutoPromptSentAtMs))

@@ -14,9 +14,9 @@ class CompanionBootReceiver : BroadcastReceiver() {
         val ctx = context ?: return
         val action = intent?.action ?: return
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-            val app = ctx.applicationContext as? JarvisApp
-            app?.batteryVoiceMonitor?.start()
-            app?.proactiveCompanionManager?.syncBackgroundExecution()
+            CompanionCheckInWorker.schedule(ctx)
+            CompanionBackgroundService.syncWithSettings(ctx, enabled = false)
+            (ctx.applicationContext as? JarvisApp)?.batteryVoiceMonitor?.stop()
         }
     }
 }
