@@ -198,6 +198,19 @@ object CommandParser {
             return ParsedCommandResult(JarvisCommand.ConfigureStrangerGuard(false), 0.96f, "STRANGER_GUARD_OFF")
         }
 
+        // 3i. Holographic 3D Workspace Triggers & Voice Manipulation
+        if (clean.matches(Regex(".*(?:building\\s+a\\s+project|start\\s+hologram\\s+mode|open\\s+3d\\s+workspace|open\\s+engineering\\s+mode|hologram\\s+workspace).*"))) {
+            return ParsedCommandResult(JarvisCommand.HologramAction("open"), 0.98f, "HOLOGRAM_OPEN")
+        }
+        val toolAddMatch = Regex(".*(?:add\\s+(?:a\\s+)?new\\s+tool\\s+(?:to\\s+my\\s+hand)?|add\\s+(?:a\\s+)?(scanner|reactor|cube|dummy))(.*)?").find(clean)
+        if (toolAddMatch != null) {
+            val toolName = (toolAddMatch.groupValues.getOrNull(1).orEmpty() + " " + toolAddMatch.groupValues.getOrNull(2).orEmpty()).trim().ifBlank { "Laser Scanner" }
+            return ParsedCommandResult(JarvisCommand.HologramAction("install_tool", toolName), 0.96f, "HOLOGRAM_TOOL")
+        }
+        if (clean.matches(Regex("$prefix(?:create\\s+(?:a\\s+)?3d\\s+model|rotate\\s+this\\s+object|zoom\\s+in|zoom\\s+out|move\\s+it\\s+to\\s+the\\s+(?:left|right)|change\\s+(?:the\\s+)?hologram\\s+color|save\\s+this\\s+project)$"))) {
+            return ParsedCommandResult(JarvisCommand.HologramAction("voice_ctrl", clean), 0.96f, "HOLOGRAM_VOICE_CTRL")
+        }
+
         // 3f. Voice-Controlled Instagram Automation (Bengali, Hindi, Hinglish, English)
         parseInstagramCommand(clean)?.let { return it }
 
@@ -799,6 +812,13 @@ object CommandParser {
         if (!actionVerb) return null
 
         return when {
+            clean.contains("content creator") || clean.contains("creator mode") || clean.contains("youtube mode") -> {
+                ParsedCommandResult(
+                    JarvisCommand.ChangePersonality(com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_CONTENT_CREATOR),
+                    0.97f,
+                    "SWITCH_PERSONALITY_CREATOR"
+                )
+            }
             clean.contains("angry") || clean.contains("gussa") || clean.contains("naraaz") || clean.contains("naraz") ||
                 clean.contains("raag") || clean.contains("রাগী") || clean.contains("রাগ") || clean.contains("गुस्सा") -> {
                 ParsedCommandResult(

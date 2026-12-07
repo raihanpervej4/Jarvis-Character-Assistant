@@ -310,6 +310,14 @@ class SettingsFragment : Fragment() {
             startActivity(Intent(requireContext(), com.jarvis.assistant.ui.connectors.ServiceConnectorsActivity::class.java))
         }
 
+        binding.rowContentCreator.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.creator.ContentCreatorActivity::class.java))
+        }
+
+        binding.rowHologramWorkspace.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.hologram.HologramWorkspaceActivity::class.java))
+        }
+
         binding.rowMemory.setOnClickListener {
             startActivity(Intent(requireContext(), MemoryActivity::class.java))
         }

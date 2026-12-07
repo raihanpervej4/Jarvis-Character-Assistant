@@ -213,21 +213,17 @@ class ChatFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             val res = withContext(Dispatchers.IO) {
                 val mem = app.memoryManager.getSystemPromptContext()
-                val sysPrompt = com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
-                    personality = app.preferences.personality,
-                    userName = app.preferences.userName,
-                    memoryContext = mem,
-                    language = app.preferences.language,
-                    voice = app.preferences.voice
+                val activeMode = com.jarvis.assistant.ai.ModeManager.getActiveMode(app.preferences)
+                val sysPrompt = com.jarvis.assistant.ai.ModeManager.buildIsolatedSystemPrompt(
+                    prefs = app.preferences,
+                    memoryContext = mem
                 )
-                val history = app.chatRepository.chatHistory.value
-                    .takeLast(6)
-                    .map { it.userText to it.jarvisText }
+                val scopedHistory = com.jarvis.assistant.ai.ModeManager.getScopedHistory(activeMode)
                 com.jarvis.assistant.ai.AiProviderManager.chat(
                     com.jarvis.assistant.ai.AiChatRequest(
                         systemPrompt = sysPrompt,
                         userMessage = text,
-                        history = history,
+                        history = scopedHistory,
                         stream = true
                     ),
                     app.preferences
@@ -238,6 +234,7 @@ class ChatFragment : Fragment() {
                 binding.tvChatSubtitle.text = "MYRA • $providerLabel • ${res.modelId}"
             }
             if (res.success) {
+                com.jarvis.assistant.ai.ModeManager.recordTurnForActiveMode(text, res.text)
                 app.chatRepository.addTurn(text, res.text)
                 app.memoryManager.addShortTermTurn(text, res.text)
                 IndianFemaleVoiceSpeaker.speak(

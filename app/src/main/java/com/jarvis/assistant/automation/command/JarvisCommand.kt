@@ -67,4 +67,8 @@ sealed class JarvisCommand {
     data class ConfigureStrangerGuard(
         val enabled: Boolean
     ) : JarvisCommand()
+    data class HologramAction(
+        val action: String,
+        val value: String = ""
+    ) : JarvisCommand()
 }

@@ -2668,6 +2668,45 @@ class JarvisConversationService : Service() {
                         }
                     }
 
+                    "hologram_workspace_control" -> {
+                        val action = args.optString("action", "open").trim().lowercase()
+                        val valStr = args.optString("value", "").trim()
+                        when (action) {
+                            "open" -> {
+                                withContext(Dispatchers.Main) {
+                                    startActivity(
+                                        Intent(this@JarvisConversationService, com.jarvis.assistant.ui.hologram.HologramWorkspaceActivity::class.java)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    )
+                                }
+                                result.put("success", true)
+                                result.put("message", "Launched MYRA 3D Holographic Workspace.")
+                            }
+                            "install_tool" -> {
+                                com.jarvis.assistant.hologram.HologramEventBus.emit(
+                                    com.jarvis.assistant.hologram.HologramVoiceAction.InstallTool(valStr.ifBlank { "Hologram Scanner" })
+                                )
+                                result.put("success", true)
+                                result.put("message", "Installed tool '${valStr.ifBlank { "Hologram Scanner" }}' in the holographic workspace.")
+                            }
+                            else -> {
+                                val evt = when (action) {
+                                    "rotate" -> com.jarvis.assistant.hologram.HologramVoiceAction.RotateObject(45f)
+                                    "zoom_in" -> com.jarvis.assistant.hologram.HologramVoiceAction.ZoomObject(1.25f)
+                                    "zoom_out" -> com.jarvis.assistant.hologram.HologramVoiceAction.ZoomObject(0.8f)
+                                    "move_left" -> com.jarvis.assistant.hologram.HologramVoiceAction.MoveObject(-0.35f, 0f)
+                                    "move_right" -> com.jarvis.assistant.hologram.HologramVoiceAction.MoveObject(0.35f, 0f)
+                                    "change_color" -> com.jarvis.assistant.hologram.HologramVoiceAction.ChangeColor(valStr.ifBlank { "#FACC15" })
+                                    "save" -> com.jarvis.assistant.hologram.HologramVoiceAction.SaveProject
+                                    else -> com.jarvis.assistant.hologram.HologramVoiceAction.CreateModel(valStr)
+                                }
+                                com.jarvis.assistant.hologram.HologramEventBus.emit(evt)
+                                result.put("success", true)
+                                result.put("message", "Executed hologram action '$action'.")
+                            }
+                        }
+                    }
+
                     "go_to_background" -> {
                         val userAskedForStandby = isExplicitStandbyCommand(currentTurnUserText.toString())
                         if (!userAskedForStandby) {
@@ -3645,28 +3684,26 @@ class JarvisConversationService : Service() {
                 withContext(Dispatchers.Main) {
                     _liveUserTranscript.value = recognizedText
                 }
-                if (checkAndExecuteCommand(recognizedText)) {
+                checkAndExecuteCommand(recognizedText)
+                if (hasExecutedCommandInCurrentTurn) {
                     withContext(Dispatchers.Main) { setConversationState(ConversationState.IDLE) }
                     return@launch
                 }
 
                 val app = application as JarvisApp
                 val mem = app.memoryManager.getSystemPromptContext()
-                val sysPrompt = com.jarvis.assistant.util.PromptGenerator.generateSystemPrompt(
-                    personality = prefs.personality,
-                    userName = prefs.userName,
+                val activeMode = com.jarvis.assistant.ai.ModeManager.getActiveMode(prefs)
+                val sysPrompt = com.jarvis.assistant.ai.ModeManager.buildIsolatedSystemPrompt(
+                    prefs = prefs,
                     memoryContext = mem,
-                    language = prefs.language,
-                    voice = prefs.voice
+                    isTorchOn = app.phoneControlManager.isTorchOn
                 )
-                val history = app.chatRepository.chatHistory.value
-                    .takeLast(6)
-                    .map { it.userText to it.jarvisText }
+                val scopedHistory = com.jarvis.assistant.ai.ModeManager.getScopedHistory(activeMode)
                 val res = com.jarvis.assistant.ai.AiProviderManager.chat(
                     com.jarvis.assistant.ai.AiChatRequest(
                         systemPrompt = sysPrompt,
                         userMessage = recognizedText,
-                        history = history,
+                        history = scopedHistory,
                         stream = false
                     ),
                     prefs
@@ -3674,6 +3711,7 @@ class JarvisConversationService : Service() {
                 withContext(Dispatchers.Main) {
                     thinkingTimeoutJob?.cancel()
                     if (res.success) {
+                        com.jarvis.assistant.ai.ModeManager.recordTurnForActiveMode(recognizedText, res.text, activeMode)
                         _liveAssistantResponse.value = res.text
                         app.chatRepository.addTurn(recognizedText, res.text)
                         app.memoryManager.addShortTermTurn(recognizedText, res.text)

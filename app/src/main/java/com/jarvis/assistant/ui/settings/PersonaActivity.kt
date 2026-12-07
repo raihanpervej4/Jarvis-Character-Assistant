@@ -42,6 +42,7 @@ class PersonaActivity : AppCompatActivity() {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> GeminiConstants.PERSONALITY_GIRLFRIEND
             GeminiConstants.PERSONALITY_ANGRY_GF -> GeminiConstants.PERSONALITY_ANGRY_GF
             GeminiConstants.PERSONALITY_BOYFRIEND -> GeminiConstants.PERSONALITY_BOYFRIEND
+            GeminiConstants.PERSONALITY_CONTENT_CREATOR -> GeminiConstants.PERSONALITY_CONTENT_CREATOR
             GeminiConstants.PERSONALITY_TECHGPT_X -> GeminiConstants.PERSONALITY_TECHGPT_X
             else -> GeminiConstants.PERSONALITY_ASSISTANT
         }
@@ -84,6 +85,10 @@ class PersonaActivity : AppCompatActivity() {
             selectPersona(GeminiConstants.PERSONALITY_TECHGPT_X, updateVoiceDefault = true)
         }
 
+        binding.cardPersonaContentCreator.setOnClickListener {
+            selectPersona(GeminiConstants.PERSONALITY_CONTENT_CREATOR, updateVoiceDefault = true)
+        }
+
         binding.btnActivatePersona.setOnClickListener {
             saveAndActivate()
         }
@@ -98,12 +103,14 @@ class PersonaActivity : AppCompatActivity() {
         binding.rbSelectAngryGf.isChecked = (personaKey == GeminiConstants.PERSONALITY_ANGRY_GF)
         binding.rbSelectBoyfriend.isChecked = (personaKey == GeminiConstants.PERSONALITY_BOYFRIEND)
         binding.rbSelectTechGpt.isChecked = (personaKey == GeminiConstants.PERSONALITY_TECHGPT_X)
+        binding.rbSelectContentCreator.isChecked = (personaKey == GeminiConstants.PERSONALITY_CONTENT_CREATOR)
 
         if (updateVoiceDefault) {
             when (personaKey) {
                 GeminiConstants.PERSONALITY_GIRLFRIEND -> selectVoice("Aoede")
                 GeminiConstants.PERSONALITY_ANGRY_GF,
                 GeminiConstants.PERSONALITY_BOYFRIEND -> selectVoice("Fenrir")
+                GeminiConstants.PERSONALITY_CONTENT_CREATOR,
                 GeminiConstants.PERSONALITY_TECHGPT_X -> selectVoice("Puck")
                 else -> selectVoice("Charon")
             }
@@ -117,6 +124,7 @@ class PersonaActivity : AppCompatActivity() {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari"
             GeminiConstants.PERSONALITY_ANGRY_GF -> "Kabir (Angry Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir"
+            GeminiConstants.PERSONALITY_CONTENT_CREATOR -> "Content Creator"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7"
             else -> "Jarvis Pro"
         }
@@ -165,27 +173,30 @@ class PersonaActivity : AppCompatActivity() {
 
         val voice = getSelectedVoice()
         preferences.isStageVoiceSelected = binding.rbVoiceRichaStage.isChecked
-        preferences.voice = voice
-        preferences.personality = currentSelectedPersona
-        // Selecting a Persona + Voice activates the built-in expressive Gemini voice directly
-        // without requiring any manual ElevenLabs configuration.
         preferences.elevenLabsLiveEnabled = false
+
+        // Strictly isolate conversation context, update mode + chosen voice, and restart running session immediately.
+        com.jarvis.assistant.ai.ModeManager.switchMode(
+            context = this,
+            newMode = currentSelectedPersona,
+            updateDefaultVoice = false,
+            speakConfirmation = false,
+            restartLiveSession = true
+        )
+        preferences.voice = voice
 
         val personaDisplayName = when (currentSelectedPersona) {
             GeminiConstants.PERSONALITY_GIRLFRIEND -> "Pari (Girlfriend Mode)"
             GeminiConstants.PERSONALITY_ANGRY_GF -> "Kabir (Angry Male Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir (Boyfriend Mode)"
+            GeminiConstants.PERSONALITY_CONTENT_CREATOR -> "MYRA Content Creator Mode"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7 Neural Core"
             else -> "Jarvis Pro"
         }
 
-        if (JarvisConversationService.isSessionOn.value) {
-            JarvisConversationService.restartSession()
-        }
-
         Toast.makeText(
             this,
-            "Activated: $personaDisplayName ($voice Built-in Expressive Voice)",
+            "Activated: $personaDisplayName ($voice)",
             Toast.LENGTH_LONG
         ).show()
 

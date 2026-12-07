@@ -223,38 +223,13 @@ object VoiceSwitcherManager {
         personality: String,
         speakConfirmation: Boolean = true
     ): String {
-        val appContext = context.applicationContext
-        val prefs = try {
-            (appContext as? JarvisApp)?.preferences ?: AppPreferences(appContext)
-        } catch (_: Exception) {
-            AppPreferences(appContext)
-        }
-        SpeechCoordinator.stopAll()
-        prefs.personality = personality
-        if (personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ||
-            personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND
-        ) {
-            prefs.voice = "Fenrir"
-        } else if (personality == com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND) {
-            prefs.voice = "Aoede"
-        }
-        val msg = when (personality) {
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_ANGRY_GF ->
-                "Waah, ab Angry Mode yaad aaya?! Thik hai, main Kabir abhi gussa hoon... zyada mazak mat banana mera, samjhe?!"
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_GIRLFRIEND ->
-                "Aww shona! Girlfriend Mode activate ho gaya hai. Ab bolo meri jaan, kya baat karni hai?"
-            com.jarvis.assistant.data.model.GeminiConstants.PERSONALITY_BOYFRIEND ->
-                "Hey, Kabir Boyfriend Mode ready hai! Batao kya chal raha hai?"
-            else ->
-                "Boss, Jarvis Pro standard mode activate ho gaya hai."
-        }
-        if (JarvisConversationService.isSessionOn.value) {
-            scheduleSessionRestart(delayLongerForLiveReply = true)
-        }
-        if (speakConfirmation) {
-            IndianFemaleVoiceSpeaker.speak(appContext, "persona_${System.currentTimeMillis()}", msg, "hi", allowOverMusic = true, respectDnd = false)
-        }
-        return msg
+        return com.jarvis.assistant.ai.ModeManager.switchMode(
+            context = context,
+            newMode = personality,
+            updateDefaultVoice = true,
+            speakConfirmation = speakConfirmation,
+            restartLiveSession = true
+        )
     }
 
     private fun scheduleSessionRestart(delayLongerForLiveReply: Boolean) {
