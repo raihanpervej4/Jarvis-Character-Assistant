@@ -1,0 +1,41 @@
+{
+  "id": "character_03",
+  "name": "Zenitsu Thunder Focus",
+  "subtitle": "Calm Eyes-Closed Meditation Rig • Cloak Physics & Lip-Sync",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.jpg",
+  "sprite": "preview.jpg",
+  "auraColor": "#F59E0B",
+  "rig": {
+    "spineX": 0.502,
+    "neckY": 0.280,
+    "eyeLeftX": 0.466,
+    "eyeLeftY": 0.215,
+    "eyeRightX": 0.536,
+    "eyeRightY": 0.215,
+    "eyeW": 0.036,
+    "eyeH": 0.010,
+    "mouthX": 0.500,
+    "mouthY": 0.246,
+    "mouthW": 0.032,
+    "mouthH": 0.011,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": false,
+    "hasGaze": false,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["NEUTRAL", "HAPPY", "THINKING", "LISTENING", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

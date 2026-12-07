@@ -1,8 +1,8 @@
 package com.jarvis.assistant.ui.avatar
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -15,6 +15,15 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.View
+import com.jarvis.assistant.character.CharacterBitmapLoader
+import com.jarvis.assistant.character.CharacterCapabilities
+import com.jarvis.assistant.character.CharacterCustomization
+import com.jarvis.assistant.character.CharacterExpression
+import com.jarvis.assistant.character.CharacterRepository
+import com.jarvis.assistant.character.CharacterRigConfig
+import com.jarvis.assistant.character.CharacterTemplate
+import com.jarvis.assistant.character.MouthViseme
+import com.jarvis.assistant.character.VisemeFrame
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -24,9 +33,12 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Hardware-accelerated talking AI character renderer using a single drawBitmapMesh pass
- * combined with synchronized head-bone facial animation (lip-sync, blinking, micro-gaze,
- * eyebrow expressions, breathing, hair breeze, and coat/clothing movement).
+ * Hardware-accelerated Live AI Character Renderer supporting:
+ * - Dynamic per-character rigged 2D skeletal/mesh deformation (breathing, head bob, hair breeze, cloth sway)
+ * - 15-shape Viseme & audio-synchronized facial lip-sync (never continues moving once speech stops)
+ * - Capability-aware blinking, micro-gaze & 8 facial expressions
+ * - Real-time Neon Blue/Purple voice-reactive luminous halo & floating sparkle particles
+ * - Low-RAM & background battery-saving frame lifecycle management
  */
 class AvatarCharacterView @JvmOverloads constructor(
     context: Context,
@@ -36,46 +48,60 @@ class AvatarCharacterView @JvmOverloads constructor(
 
     enum class AvatarState { IDLE, LISTENING, THINKING, SPEAKING }
 
-    companion object {
-        private const val ASSET_PATH = "hud/character.png"
+    private class SparkleParticle {
+        var nx = Random.nextFloat()
+        var ny = Random.nextFloat()
+        var vx = (Random.nextFloat() - 0.5f) * 0.015f
+        var vy = -(0.025f + Random.nextFloat() * 0.045f)
+        var size = 2.5f + Random.nextFloat() * 4.5f
+        var phase = Random.nextFloat() * 6.28f
+        var warm = Random.nextBoolean()
+    }
 
-        // Mesh subdivisions (24x36 = 925 vertices; 1 single GPU draw call)
+    companion object {
         private const val MESH_COLS = 24
         private const val MESH_ROWS = 36
-
-        // Exact normalized coordinates verified visually on character.png (592x1024)
-        private const val SPINE_X = 0.623f
-        private const val NECK_Y = 0.165f
-        private const val EYE_L_X = 0.588f
-        private const val EYE_L_Y = 0.0933f
-        private const val EYE_R_X = 0.660f
-        private const val EYE_R_Y = 0.0933f
-        private const val EYE_W = 0.034f
-        private const val EYE_H = 0.0095f
-        private const val MOUTH_X = 0.626f
-        private const val MOUTH_Y = 0.1274f
-        private const val MOUTH_W = 0.042f
-        private const val MOUTH_H = 0.0138f
+        private const val PARTICLE_COUNT = 16
     }
+
+    private var activeTemplate: CharacterTemplate? = null
+    private var rig: CharacterRigConfig = CharacterRigConfig(
+        spineX = 0.623f, neckY = 0.165f,
+        eyeLeftX = 0.588f, eyeLeftY = 0.0933f,
+        eyeRightX = 0.660f, eyeRightY = 0.0933f,
+        eyeW = 0.034f, eyeH = 0.0095f,
+        mouthX = 0.626f, mouthY = 0.1274f,
+        mouthW = 0.042f, mouthH = 0.0138f
+    )
+    private var capabilities: CharacterCapabilities = CharacterCapabilities()
+    private var customization: CharacterCustomization = CharacterCustomization()
 
     private var bitmap: Bitmap? = null
     private var bmpW = 0
     private var bmpH = 0
     private var skinColor = Color.rgb(245, 212, 188)
-    private var skinShadowColor = Color.rgb(228, 188, 160)
-    private var isLoadingBitmap = false
+    private var loadingKey: String = ""
 
     private var state: AvatarState = AvatarState.IDLE
+    private var expression: CharacterExpression = CharacterExpression.NEUTRAL
     private var isAnimPaused = false
     private var isAttached = false
     private var choreographerPosted = false
+    private var spriteDrawingEnabled = true
+    private var maxDecodeDimPx = 1150
+    private val isLowRamDevice: Boolean by lazy {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am?.isLowRamDevice == true
+    }
 
-    // Incoming audio targets (thread-safe volatile fields from UI thread)
-    private var targetAmp = 0f
-    private var targetBass = 0f
-    private var targetMid = 0f
-    private var targetHigh = 0f
-    private var targetPitch = 180f
+    // Incoming audio + viseme targets
+    @Volatile private var targetAmp = 0f
+    @Volatile private var targetBass = 0f
+    @Volatile private var targetMid = 0f
+    @Volatile private var targetHigh = 0f
+    @Volatile private var targetPitch = 180f
+    @Volatile private var targetViseme: MouthViseme = MouthViseme.SIL
+    @Volatile private var targetVisemeIntensity = 0f
 
     // Smoothed animation state
     private var smoothAmp = 0f
@@ -86,10 +112,12 @@ class AvatarCharacterView @JvmOverloads constructor(
     private var mouthSpread = 0.5f
     private var mouthRound = 0f
     private var eyebrowLift = 0f
+    private var blushAlpha = 0f
+    private var browFurrow = 0f
     private var speechPeakEnv = 0.45f
     private var speechFloorEnv = 0.04f
 
-    // Blink & gaze state
+    // Blink & gaze
     private var blinkProgress = 0f
     private var blinkStartMs = 0L
     private var nextBlinkMs = SystemClock.uptimeMillis() + 2400L
@@ -100,14 +128,15 @@ class AvatarCharacterView @JvmOverloads constructor(
     private var targetGazeY = 0f
     private var nextGazeMs = SystemClock.uptimeMillis() + 1800L
 
-    // Head kinematics
+    // Kinematics
     private var headTiltDeg = 0f
     private var headShiftX = 0f
     private var headShiftY = 0f
+    private var simTimeSec = 0f
     private var lastFrameMs = 0L
     private var idleThrottleToggle = false
 
-    // Pre-allocated mesh & drawing objects (zero allocations in onDraw)
+    // Mesh & Paint objects (zero allocations inside onDraw)
     private val vertCount = (MESH_COLS + 1) * (MESH_ROWS + 1)
     private val baseVerts = FloatArray(vertCount * 2)
     private val drawVerts = FloatArray(vertCount * 2)
@@ -136,86 +165,118 @@ class AvatarCharacterView @JvmOverloads constructor(
     }
     private val eyeHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.argb(175, 255, 255, 255)
+        color = Color.argb(180, 255, 255, 255)
     }
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
+    private val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    private val particles = Array(PARTICLE_COUNT) { SparkleParticle() }
     private val headMatrix = Matrix()
     private val tempRect = RectF()
     private val tempPath = Path()
     private val tempPath2 = Path()
 
+    private var cachedAuraCx = -1f
+    private var cachedAuraCy = -1f
+    private var cachedAuraR = -1f
+    private var cachedAuraColor = 0
+    private var cachedAuraAlpha = -1
+
     init {
         setLayerType(LAYER_TYPE_HARDWARE, null)
-        loadCharacterBitmapAsync()
+        // Load default template automatically if none explicitly pushed yet
+        post {
+            if (activeTemplate == null) {
+                val tpl = CharacterRepository.getSelectedTemplate(context)
+                if (tpl != null) setTemplate(tpl)
+            }
+        }
     }
 
-    private fun loadCharacterBitmapAsync() {
-        if (isLoadingBitmap || bitmap != null) return
-        isLoadingBitmap = true
+    fun setSpriteDrawingEnabled(enabled: Boolean) {
+        if (spriteDrawingEnabled != enabled) {
+            spriteDrawingEnabled = enabled
+            invalidate()
+        }
+    }
+
+    fun setMaxDecodeDimension(maxPx: Int) {
+        maxDecodeDimPx = maxPx.coerceIn(256, 1400)
+    }
+
+    fun setTemplate(template: CharacterTemplate, forceReloadBitmap: Boolean = false) {
+        val prev = activeTemplate
+        activeTemplate = template
+        rig = template.rig
+        capabilities = template.capabilities
+        customization = template.customization
+
+        val newKey = "${template.id}|${template.files.spriteFile}|${template.files.previewFile}|${template.customization.customPreviewPath}"
+        if (forceReloadBitmap || prev == null || loadingKey != newKey || bitmap == null) {
+            loadingKey = newKey
+            loadBitmapForTemplate(template)
+        } else {
+            updateLayoutBounds(width, height)
+            invalidate()
+        }
+    }
+
+    fun applyCustomizationPreview(custom: CharacterCustomization) {
+        customization = custom
+        updateLayoutBounds(width, height)
+        invalidate()
+    }
+
+    private fun loadBitmapForTemplate(template: CharacterTemplate) {
         val appCtx = context.applicationContext
+        val expectedKey = loadingKey
         Thread {
-            try {
-                val opts = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
+            val loaded = CharacterBitmapLoader.loadSpriteBitmap(
+                context = appCtx,
+                template = template,
+                removeWhiteBackground = true,
+                maxDimensionPx = maxDecodeDimPx
+            )
+            if (loaded != null) {
+                val sampled = sampleFaceSkinColor(loaded, rig)
+                post {
+                    if (loadingKey != expectedKey) return@post
+                    bitmap = loaded
+                    bmpW = loaded.width
+                    bmpH = loaded.height
+                    skinColor = sampled
+                    skinPaint.color = sampled
+                    updateLayoutBounds(width, height)
+                    invalidate()
                 }
-                val loaded = appCtx.assets.open(ASSET_PATH).use { stream ->
-                    BitmapFactory.decodeStream(stream, null, opts)
-                }
-                if (loaded != null) {
-                    val sampledSkin = sampleSkinColor(loaded)
-                    val sampledShadow = darkenColor(sampledSkin, 0.90f)
-                    post {
-                        bitmap = loaded
-                        bmpW = loaded.width
-                        bmpH = loaded.height
-                        skinColor = sampledSkin
-                        skinShadowColor = sampledShadow
-                        skinPaint.color = sampledSkin
-                        isLoadingBitmap = false
-                        updateLayoutBounds(width, height)
-                        invalidate()
-                    }
-                } else {
-                    isLoadingBitmap = false
-                }
-            } catch (_: Exception) {
-                isLoadingBitmap = false
             }
         }.apply {
-            name = "AvatarSpriteLoader"
+            name = "CharacterBitmapLoader"
             isDaemon = true
             start()
         }
     }
 
-    private fun sampleSkinColor(bmp: Bitmap): Int {
-        // Sample clean cheek skin right below nose / between eyes
-        val sx = (0.605f * bmp.width).toInt().coerceIn(0, bmp.width - 1)
-        val sy = (0.116f * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+    private fun sampleFaceSkinColor(bmp: Bitmap, rigCfg: CharacterRigConfig): Int {
+        val sx = (rigCfg.mouthX * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+        val sy = (((rigCfg.eyeLeftY + rigCfg.mouthY) * 0.5f) * bmp.height).toInt().coerceIn(0, bmp.height - 1)
         var rSum = 0; var gSum = 0; var bSum = 0; var cnt = 0
-        for (dy in -2..2) {
+        for (dy in -3..3) {
             for (dx in -4..4) {
                 val px = (sx + dx).coerceIn(0, bmp.width - 1)
                 val py = (sy + dy).coerceIn(0, bmp.height - 1)
                 val p = bmp.getPixel(px, py)
                 val a = Color.alpha(p)
                 val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
-                if (a > 230 && r > 180 && g > 140 && b > 120) {
+                if (a > 220 && r > 150 && g > 110 && b > 90 && !(r > 246 && g > 246 && b > 246)) {
                     rSum += r; gSum += g; bSum += b; cnt++
                 }
             }
         }
         return if (cnt > 0) Color.rgb(rSum / cnt, gSum / cnt, bSum / cnt)
         else Color.rgb(245, 212, 188)
-    }
-
-    private fun darkenColor(color: Int, factor: Float): Int {
-        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
-        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
-        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
-        return Color.rgb(r, g, b)
     }
 
     fun setAvatarState(newState: AvatarState) {
@@ -226,8 +287,36 @@ class AvatarCharacterView @JvmOverloads constructor(
                 targetBass = 0f
                 targetMid = 0f
                 targetHigh = 0f
+                targetViseme = MouthViseme.SIL
+                targetVisemeIntensity = 0f
             }
         }
+    }
+
+    fun setExpression(newExp: CharacterExpression) {
+        val supported = capabilities.supportedExpressions
+        expression = if (supported.isEmpty()) {
+            CharacterExpression.NEUTRAL
+        } else if (newExp in supported) {
+            newExp
+        } else {
+            CharacterExpression.NEUTRAL.takeIf { it in supported } ?: supported.first()
+        }
+    }
+
+    fun setVisemeFrame(frame: VisemeFrame) {
+        if (!capabilities.supportsLipSync || !customization.lipSyncEnabled) {
+            targetViseme = MouthViseme.SIL
+            targetVisemeIntensity = 0f
+            return
+        }
+        targetViseme = frame.viseme
+        targetVisemeIntensity = frame.intensity.coerceIn(0f, 1f)
+        targetAmp = max(targetAmp * 0.4f, frame.intensity).coerceIn(0f, 1f)
+        targetBass = frame.bass.coerceIn(0f, 1f)
+        targetMid = frame.mid.coerceIn(0f, 1f)
+        targetHigh = frame.high.coerceIn(0f, 1f)
+        if (frame.pitchHz > 0f) targetPitch = frame.pitchHz
     }
 
     fun setAudioData(amp: Float, pitchHz: Float, bass: Float, mid: Float, high: Float) {
@@ -288,10 +377,8 @@ class AvatarCharacterView @JvmOverloads constructor(
             choreographerPosted = false
             return
         }
-        // Throttle calm idle to ~30fps to save CPU/battery on limited devices;
-        // run full 60fps whenever speaking, listening, thinking, or blinking.
         val isActive = state != AvatarState.IDLE || blinkStartMs != 0L || mouthOpen > 0.02f || smoothAmp > 0.02f
-        if (!isActive) {
+        if (!isActive || isLowRamDevice) {
             idleThrottleToggle = !idleThrottleToggle
             if (idleThrottleToggle) {
                 Choreographer.getInstance().postFrameCallback(this)
@@ -309,23 +396,25 @@ class AvatarCharacterView @JvmOverloads constructor(
     }
 
     private fun updateLayoutBounds(viewW: Int, viewH: Int) {
-        if (viewW <= 0 || viewH <= 0 || bmpW <= 0 || bmpH <= 0) return
+        if (viewW <= 0 || viewH <= 0) return
+        val effectiveW = if (bmpW > 0) bmpW else 600
+        val effectiveH = if (bmpH > 0) bmpH else 1000
+
         val padX = viewW * 0.02f
         val padTop = viewH * 0.01f
         val padBot = viewH * 0.015f
         val availW = (viewW - padX * 2f).coerceAtLeast(1f)
         val availH = (viewH - padTop - padBot).coerceAtLeast(1f)
 
-        layoutScale = min(availW / bmpW.toFloat(), availH / bmpH.toFloat())
-        layoutW = bmpW * layoutScale
-        layoutH = bmpH * layoutScale
+        val baseScale = min(availW / effectiveW.toFloat(), availH / effectiveH.toFloat())
+        layoutScale = baseScale * customization.scale.coerceIn(0.6f, 1.6f)
+        layoutW = effectiveW * layoutScale
+        layoutH = effectiveH * layoutScale
 
-        // Center visually around the character's spine (0.615 is slightly right of 0.50 because coat flares left)
-        // Blend between geometric center and spine center so character looks balanced & boots never clip.
         val geometricLeft = (viewW - layoutW) * 0.5f
-        val spineShift = (0.5f - SPINE_X) * layoutW * 0.35f
-        layoutLeft = (geometricLeft + spineShift).coerceIn(padX, (viewW - layoutW - padX).coerceAtLeast(padX))
-        layoutTop = padTop + (availH - layoutH)
+        val spineShift = (0.5f - rig.spineX) * layoutW * 0.30f
+        layoutLeft = geometricLeft + spineShift + (customization.offsetXNorm * viewW)
+        layoutTop = padTop + (availH - layoutH) * 0.5f + (customization.offsetYNorm * viewH)
 
         var idx = 0
         for (r in 0..MESH_ROWS) {
@@ -341,169 +430,222 @@ class AvatarCharacterView @JvmOverloads constructor(
                 idx += 2
             }
         }
+        cachedAuraCx = -1f
     }
 
     private fun stepSimulation() {
         val now = SystemClock.uptimeMillis()
-        val dt = ((now - lastFrameMs).coerceIn(8L, 64L)) / 1000f
+        val rawDt = ((now - lastFrameMs).coerceIn(8L, 64L)) / 1000f
         lastFrameMs = now
-        val t = now / 1000f
+        val dt = rawDt * customization.animSpeed.coerceIn(0.4f, 2.2f)
+        simTimeSec += dt
+        val t = simTimeSec
 
-        // 1. Audio smoothing (responsive attack, natural release)
+        val transitionFactor = (rawDt * (1000f / customization.transitionMs.coerceIn(60, 600))).coerceIn(0.12f, 0.85f)
+
+        // 1. Audio + Viseme smoothing
         val isSpeaking = state == AvatarState.SPEAKING
-        val tgtAmp = if (isSpeaking) targetAmp else if (state == AvatarState.LISTENING) targetAmp * 0.15f else 0f
-        val atk = if (tgtAmp > smoothAmp) 0.58f else 0.32f
+        val lipAllowed = capabilities.supportsLipSync && customization.lipSyncEnabled
+        val tgtAmp = if (isSpeaking) targetAmp else if (state == AvatarState.LISTENING) targetAmp * 0.12f else 0f
+        val atk = if (tgtAmp > smoothAmp) min(0.85f, transitionFactor * 1.4f) else transitionFactor * 0.85f
         smoothAmp += (tgtAmp - smoothAmp) * atk
-        smoothBass += ((if (isSpeaking) targetBass else 0f) - smoothBass) * 0.42f
-        smoothMid += ((if (isSpeaking) targetMid else 0f) - smoothMid) * 0.45f
-        smoothHigh += ((if (isSpeaking) targetHigh else 0f) - smoothHigh) * 0.48f
+        smoothBass += ((if (isSpeaking) targetBass else 0f) - smoothBass) * 0.45f
+        smoothMid += ((if (isSpeaking) targetMid else 0f) - smoothMid) * 0.48f
+        smoothHigh += ((if (isSpeaking) targetHigh else 0f) - smoothHigh) * 0.50f
 
-        // 2. Lip-sync kinematics with adaptive speech envelope so syllables articulate instead of clamping at 1.0
-        val speechOpenTarget = if (isSpeaking) {
-            if (smoothAmp > speechPeakEnv) {
-                speechPeakEnv += (smoothAmp - speechPeakEnv) * 0.22f
+        val tgtMouthOpen = if (isSpeaking && lipAllowed) {
+            if (targetViseme != MouthViseme.SIL && targetVisemeIntensity > 0.02f) {
+                (targetViseme.openAmount * (0.48f + targetVisemeIntensity * 0.65f) * customization.lipSyncSensitivity)
+                    .coerceIn(0f, 1.0f)
             } else {
-                speechPeakEnv = max(0.32f, speechPeakEnv * 0.992f)
+                if (smoothAmp > speechPeakEnv) speechPeakEnv += (smoothAmp - speechPeakEnv) * 0.25f
+                else speechPeakEnv = max(0.32f, speechPeakEnv * 0.992f)
+                if (smoothAmp < speechFloorEnv) speechFloorEnv += (smoothAmp - speechFloorEnv) * 0.25f
+                else speechFloorEnv += (smoothAmp - speechFloorEnv) * 0.025f
+                val span = max(0.18f, speechPeakEnv - speechFloorEnv * 0.6f)
+                val normAmp = ((smoothAmp - speechFloorEnv * 0.55f) / span).coerceIn(0f, 1.05f)
+                val vowelBoost = (smoothMid * 0.42f + smoothBass * 0.34f - smoothHigh * 0.26f).coerceIn(-0.22f, 0.30f)
+                val raw = (normAmp * 0.78f + vowelBoost) * customization.lipSyncSensitivity
+                if (smoothAmp < 0.04f) 0f else raw.coerceIn(0f, 0.96f)
             }
-            if (smoothAmp < speechFloorEnv) {
-                speechFloorEnv += (smoothAmp - speechFloorEnv) * 0.25f
-            } else {
-                speechFloorEnv += (smoothAmp - speechFloorEnv) * 0.025f
-            }
-            val span = max(0.18f, speechPeakEnv - speechFloorEnv * 0.6f)
-            val normAmp = ((smoothAmp - speechFloorEnv * 0.55f) / span).coerceIn(0f, 1.1f)
-            // Consonants/sibilants (high > bass) close jaw slightly; open vowels drop jaw smoothly
-            val vowelBoost = (smoothMid * 0.45f + smoothBass * 0.35f - smoothHigh * 0.28f).coerceIn(-0.22f, 0.32f)
-            val rawOpen = (normAmp * 0.78f + vowelBoost).coerceIn(0f, 0.96f)
-            if (smoothAmp < 0.045f) 0f else rawOpen
         } else {
             speechPeakEnv = 0.45f
             speechFloorEnv = 0.04f
             0f
         }
-        mouthOpen += (speechOpenTarget - mouthOpen) * (if (speechOpenTarget > mouthOpen) 0.72f else 0.54f)
+        mouthOpen += (tgtMouthOpen - mouthOpen) * (if (tgtMouthOpen > mouthOpen) 0.72f else 0.58f)
 
-        val targetSpread = if (isSpeaking) {
-            (0.45f + smoothHigh * 0.55f - smoothBass * 0.32f).coerceIn(0.15f, 1f)
+        val tgtSpread = if (isSpeaking && lipAllowed) {
+            if (targetViseme != MouthViseme.SIL) targetViseme.widthSpread
+            else (0.45f + smoothHigh * 0.55f - smoothBass * 0.30f).coerceIn(0.18f, 1f)
         } else 0.5f
-        mouthSpread += (targetSpread - mouthSpread) * 0.32f
+        mouthSpread += (tgtSpread - mouthSpread) * 0.36f
 
-        val targetRound = if (isSpeaking) {
-            (smoothBass * 0.65f - smoothHigh * 0.45f).coerceIn(0f, 0.85f)
+        val tgtRound = if (isSpeaking && lipAllowed) {
+            if (targetViseme != MouthViseme.SIL) targetViseme.roundness
+            else (smoothBass * 0.65f - smoothHigh * 0.45f).coerceIn(0f, 0.9f)
         } else 0f
-        mouthRound += (targetRound - mouthRound) * 0.30f
+        mouthRound += (tgtRound - mouthRound) * 0.34f
 
-        // Eyebrow micro-lift on stressed syllables or attentive listening
+        // 2. Expressions -> Eyebrows & Blush
+        val expBrowBoost = when (expression) {
+            CharacterExpression.SURPRISED -> 0.85f
+            CharacterExpression.EXCITED -> 0.68f
+            CharacterExpression.HAPPY -> 0.40f
+            CharacterExpression.LISTENING -> 0.30f
+            CharacterExpression.CONFUSED -> 0.25f
+            CharacterExpression.THINKING -> -0.15f
+            CharacterExpression.SAD -> -0.25f
+            CharacterExpression.NEUTRAL -> 0f
+        }
         val tgtBrow = when (state) {
-            AvatarState.SPEAKING -> (smoothAmp * 0.6f + ((targetPitch - 170f) / 600f).coerceIn(0f, 0.5f)).coerceIn(0f, 1f)
-            AvatarState.LISTENING -> 0.25f + 0.08f * sin(t * 1.8f)
-            AvatarState.THINKING -> 0.15f * sin(t * 2.5f)
-            AvatarState.IDLE -> 0f
+            AvatarState.SPEAKING -> (smoothAmp * 0.55f + ((targetPitch - 170f) / 600f).coerceIn(0f, 0.4f) + expBrowBoost * 0.4f).coerceIn(-0.3f, 1f)
+            AvatarState.LISTENING -> (0.24f + 0.08f * sin(t * 1.8f) + expBrowBoost * 0.3f)
+            AvatarState.THINKING -> -0.12f + 0.12f * sin(t * 2.2f)
+            AvatarState.IDLE -> expBrowBoost * 0.65f
         }
-        eyebrowLift += (tgtBrow - eyebrowLift) * 0.15f
+        eyebrowLift += (tgtBrow - eyebrowLift) * 0.16f
 
-        // 3. Natural randomized blinking (with occasional double-blink)
-        if (now >= nextBlinkMs && blinkStartMs == 0L) {
-            blinkStartMs = now
+        val tgtBlush = when (expression) {
+            CharacterExpression.HAPPY -> 0.70f
+            CharacterExpression.EXCITED -> 0.95f
+            else -> 0f
         }
-        if (blinkStartMs != 0L) {
-            val elapsed = (now - blinkStartMs).toFloat()
-            val blinkDur = 165f
-            val p = elapsed / blinkDur
-            if (p >= 1f) {
-                blinkProgress = 0f
-                blinkStartMs = 0L
-                if (!doubleBlinkPending && Random.nextFloat() < 0.16f) {
-                    doubleBlinkPending = true
-                    nextBlinkMs = now + 130L
+        blushAlpha += (tgtBlush - blushAlpha) * 0.10f
+
+        val tgtFurrow = when (expression) {
+            CharacterExpression.THINKING, CharacterExpression.CONFUSED -> 0.75f
+            CharacterExpression.SAD -> 0.90f
+            else -> 0f
+        }
+        browFurrow += (tgtFurrow - browFurrow) * 0.12f
+
+        // 3. Natural Blinking (strictly gated by capability & customization toggle)
+        if (capabilities.supportsBlinking && customization.blinkingEnabled) {
+            if (now >= nextBlinkMs && blinkStartMs == 0L) blinkStartMs = now
+            if (blinkStartMs != 0L) {
+                val p = (now - blinkStartMs).toFloat() / 165f
+                if (p >= 1f) {
+                    blinkProgress = 0f
+                    blinkStartMs = 0L
+                    if (!doubleBlinkPending && Random.nextFloat() < 0.16f) {
+                        doubleBlinkPending = true
+                        nextBlinkMs = now + 130L
+                    } else {
+                        doubleBlinkPending = false
+                        nextBlinkMs = now + 2200L + Random.nextLong(2900L)
+                    }
                 } else {
-                    doubleBlinkPending = false
-                    nextBlinkMs = now + 2300L + Random.nextLong(2900L)
+                    blinkProgress = if (p < 0.38f) (p / 0.38f) else max(0f, 1f - (p - 0.38f) / 0.62f)
                 }
-            } else {
-                // Fast close (first 38%), softer open (remaining 62%)
-                blinkProgress = if (p < 0.38f) (p / 0.38f) else max(0f, 1f - (p - 0.38f) / 0.62f)
             }
+        } else {
+            blinkProgress = 0f
+            blinkStartMs = 0L
         }
 
-        // 4. Natural eye gaze micro-movements
-        if (now >= nextGazeMs) {
-            when (state) {
-                AvatarState.SPEAKING -> {
-                    // Focus attentively near user with tiny conversational eye shifts
-                    targetGazeX = (Random.nextFloat() - 0.5f) * 0.45f
-                    targetGazeY = (Random.nextFloat() - 0.5f) * 0.25f
-                    nextGazeMs = now + 1400L + Random.nextLong(1600L)
-                }
-                AvatarState.THINKING -> {
-                    targetGazeX = if (Random.nextBoolean()) 0.7f else -0.6f
-                    targetGazeY = -0.55f
-                    nextGazeMs = now + 1100L + Random.nextLong(1000L)
-                }
-                AvatarState.LISTENING -> {
-                    targetGazeX = (Random.nextFloat() - 0.5f) * 0.3f
-                    targetGazeY = -0.1f
-                    nextGazeMs = now + 1800L + Random.nextLong(2000L)
-                }
-                AvatarState.IDLE -> {
-                    targetGazeX = (Random.nextFloat() - 0.5f) * 0.8f
-                    targetGazeY = (Random.nextFloat() - 0.5f) * 0.4f
-                    nextGazeMs = now + 2200L + Random.nextLong(2600L)
+        // 4. Micro-Gaze (strictly gated by capability & customization toggle)
+        if (capabilities.supportsGaze && customization.gazeEnabled) {
+            if (now >= nextGazeMs) {
+                when (state) {
+                    AvatarState.SPEAKING -> {
+                        targetGazeX = (Random.nextFloat() - 0.5f) * 0.45f
+                        targetGazeY = (Random.nextFloat() - 0.5f) * 0.24f
+                        nextGazeMs = now + 1300L + Random.nextLong(1500L)
+                    }
+                    AvatarState.THINKING -> {
+                        targetGazeX = if (Random.nextBoolean()) 0.72f else -0.62f
+                        targetGazeY = -0.58f
+                        nextGazeMs = now + 1000L + Random.nextLong(1000L)
+                    }
+                    AvatarState.LISTENING -> {
+                        targetGazeX = (Random.nextFloat() - 0.5f) * 0.25f
+                        targetGazeY = -0.08f
+                        nextGazeMs = now + 1800L + Random.nextLong(2000L)
+                    }
+                    AvatarState.IDLE -> {
+                        targetGazeX = (Random.nextFloat() - 0.5f) * 0.80f
+                        targetGazeY = (Random.nextFloat() - 0.5f) * 0.38f
+                        nextGazeMs = now + 2100L + Random.nextLong(2400L)
+                    }
                 }
             }
+            val gazeLerp = min(1f, rawDt * 8f)
+            gazeX += (targetGazeX - gazeX) * gazeLerp
+            gazeY += (targetGazeY - gazeY) * gazeLerp
+        } else {
+            gazeX = 0f
+            gazeY = 0f
         }
-        val gazeLerp = min(1f, dt * 8f)
-        gazeX += (targetGazeX - gazeX) * gazeLerp
-        gazeY += (targetGazeY - gazeY) * gazeLerp
 
         // 5. Head & body kinematics
-        val tgtTilt = when (state) {
-            AvatarState.SPEAKING -> 1.4f * sin(t * 2.1f) + 1.8f * smoothBass * sin(t * 5.2f)
-            AvatarState.LISTENING -> 2.1f * sin(t * 0.7f) + 1.1f
-            AvatarState.THINKING -> -2.4f + 0.9f * sin(t * 1.2f)
-            AvatarState.IDLE -> 0.85f * sin(t * 0.65f)
+        val stateScale = when (state) {
+            AvatarState.SPEAKING -> customization.speakingIntensity
+            AvatarState.LISTENING -> customization.listeningIntensity
+            AvatarState.THINKING -> 1f
+            AvatarState.IDLE -> customization.idleIntensity
+        }.coerceIn(0f, 1.6f)
+
+        val tgtTilt = stateScale * when (state) {
+            AvatarState.SPEAKING -> 1.5f * sin(t * 2.1f) + 2.0f * smoothBass * sin(t * 5.2f)
+            AvatarState.LISTENING -> 2.4f * sin(t * 0.75f) + 1.4f
+            AvatarState.THINKING -> -2.8f + 1.0f * sin(t * 1.2f)
+            AvatarState.IDLE -> 0.9f * sin(t * 0.65f)
         }
-        val tgtShiftX = when (state) {
-            AvatarState.SPEAKING -> (0.8f * sin(t * 1.4f) + 0.7f * smoothMid * sin(t * 3.8f)) * (layoutW * 0.0028f)
-            AvatarState.LISTENING -> 0.5f * sin(t * 0.7f) * (layoutW * 0.002f)
-            else -> 0.4f * sin(t * 0.55f) * (layoutW * 0.0018f)
+        val tgtShiftX = stateScale * when (state) {
+            AvatarState.SPEAKING -> (0.85f * sin(t * 1.45f) + 0.75f * smoothMid * sin(t * 3.8f)) * (layoutW * 0.0028f)
+            AvatarState.LISTENING -> 0.55f * sin(t * 0.75f) * (layoutW * 0.0022f)
+            else -> 0.42f * sin(t * 0.55f) * (layoutW * 0.0018f)
         }
         val breathPhase = sin(t * (if (isSpeaking) 1.85f else 1.45f))
-        val tgtShiftY = (breathPhase * (if (isSpeaking) 1.5f else 1.1f) - (if (isSpeaking) smoothBass * 2.2f else 0f)) * (layoutH * 0.0011f)
+        val tgtShiftY = stateScale * (breathPhase * (if (isSpeaking) 1.55f else 1.15f) - (if (isSpeaking) smoothBass * 2.3f else 0f)) * (layoutH * 0.0011f)
 
-        val headLerp = min(1f, dt * 7f)
-        headTiltDeg += (tgtTilt - headTiltDeg) * headLerp
-        headShiftX += (tgtShiftX - headShiftX) * headLerp
-        headShiftY += (tgtShiftY - headShiftY) * headLerp
+        headTiltDeg += (tgtTilt - headTiltDeg) * min(1f, rawDt * 7.5f)
+        headShiftX += (tgtShiftX - headShiftX) * min(1f, rawDt * 7.5f)
+        headShiftY += (tgtShiftY - headShiftY) * min(1f, rawDt * 7.5f)
 
-        // 6. Deform mesh vertices (hair breeze, coat sway, breathing, head rotation/nod)
-        deformMesh(t, breathPhase)
+        // 6. Advance floating sparkle particles
+        if (customization.particlesEnabled && !isLowRamDevice) {
+            for (p in particles) {
+                p.ny += p.vy * rawDt * (1f + smoothAmp * 1.2f)
+                p.nx += p.vx * rawDt + sin(t * 1.8f + p.phase) * 0.00045f
+                if (p.ny < 0.05f || p.nx < 0.04f || p.nx > 0.96f) {
+                    p.ny = 0.78f + Random.nextFloat() * 0.18f
+                    p.nx = 0.22f + Random.nextFloat() * 0.56f
+                }
+            }
+        }
+
+        // 7. Deform mesh vertices if bitmap sprite drawing active
+        if (spriteDrawingEnabled) {
+            deformMesh(t, breathPhase, stateScale)
+        }
     }
 
-    private fun deformMesh(t: Float, breathPhase: Float) {
+    private fun deformMesh(t: Float, breathPhase: Float, stateScale: Float) {
         if (layoutW <= 0f || layoutH <= 0f) return
         val w = layoutW
         val h = layoutH
-        val pivotX = layoutLeft + SPINE_X * w
-        val pivotY = layoutTop + NECK_Y * h
+        val spineX = rig.spineX
+        val neckY = rig.neckY
+        val pivotX = layoutLeft + spineX * w
+        val pivotY = layoutTop + neckY * h
         val rad = headTiltDeg * (PI.toFloat() / 180f)
         val cosR = cos(rad)
         val sinR = sin(rad)
 
-        val speakBoost = if (state == AvatarState.SPEAKING) 1f + smoothAmp * 0.45f else 1f
+        val speakBoost = (if (state == AvatarState.SPEAKING) 1f + smoothAmp * 0.45f else 1f) * stateScale
+        val hairOn = capabilities.supportsHairPhysics && customization.hairPhysicsEnabled
+        val clothOn = capabilities.supportsClothPhysics && customization.clothPhysicsEnabled
 
         var idx = 0
         for (r in 0..MESH_ROWS) {
             val fy = r.toFloat() / MESH_ROWS
-            // Smooth head influence: 1.0 above y=0.145, fades cleanly to 0 across neck 0.145..0.188
-            val headWeight = 1f - smoothStep(0.145f, 0.188f, fy)
-            // Breathing & subtle upper-body sway: peaks at chest/shoulders (0.17..0.38), fades to 0 by ankles (0.82)
-            val upperBodyWeight = smoothStep(0.14f, 0.22f, fy) * (1f - smoothStep(0.62f, 0.84f, fy))
-            // Hair zone (0.02..0.195)
-            val hairWeightY = smoothStep(0.015f, 0.055f, fy) * (1f - smoothStep(0.155f, 0.205f, fy))
-            // Coat / loose fabric zone (0.14..0.81)
-            val coatWeightY = smoothStep(0.135f, 0.23f, fy) * (1f - smoothStep(0.76f, 0.83f, fy))
-            val coatLengthFactor = 0.28f + 0.72f * smoothStep(0.15f, 0.78f, fy)
+            val headWeight = 1f - smoothStep(neckY - 0.02f, neckY + 0.025f, fy)
+            val upperBodyWeight = smoothStep(neckY - 0.02f, neckY + 0.055f, fy) * (1f - smoothStep(0.62f, 0.85f, fy))
+            val hairWeightY = smoothStep(0.015f, 0.055f, fy) * (1f - smoothStep(neckY - 0.01f, neckY + 0.04f, fy))
+            val coatWeightY = smoothStep(neckY - 0.03f, neckY + 0.06f, fy) * (1f - smoothStep(0.76f, 0.84f, fy))
+            val coatLengthFactor = 0.28f + 0.72f * smoothStep(neckY, 0.78f, fy)
 
             for (c in 0..MESH_COLS) {
                 val fx = c.toFloat() / MESH_COLS
@@ -513,7 +655,6 @@ class AvatarCharacterView @JvmOverloads constructor(
                 var dx = 0f
                 var dy = 0f
 
-                // A. Head bone rotation & translation
                 if (headWeight > 0.001f) {
                     val rx = bx - pivotX
                     val ry = by - pivotY
@@ -523,39 +664,34 @@ class AvatarCharacterView @JvmOverloads constructor(
                     dy += rotDy * headWeight
                 }
 
-                // B. Subtle breathing + shoulder/body motion (keeps boots firmly planted)
                 if (upperBodyWeight > 0.001f) {
-                    val distFromSpine = fx - SPINE_X
+                    val distFromSpine = fx - spineX
                     val swayX = sin(t * 0.85f) * (w * 0.0045f) * speakBoost
-                    val chestExpandX = distFromSpine * breathPhase * (w * 0.0065f)
-                    val shoulderLiftY = -breathPhase * (h * 0.0022f) * (if (state == AvatarState.SPEAKING) 1.25f else 1f)
+                    val chestExpandX = distFromSpine * breathPhase * (w * 0.0065f) * stateScale
+                    val shoulderLiftY = -breathPhase * (h * 0.0022f) * (if (state == AvatarState.SPEAKING) 1.25f else 1f) * stateScale
                     dx += (swayX + chestExpandX) * upperBodyWeight
                     dy += shoulderLiftY * upperBodyWeight
                 }
 
-                // C. Gentle hair breeze (outer wavy strands move naturally without distorting face features)
-                if (hairWeightY > 0.001f) {
-                    val faceDist = abs(fx - SPINE_X)
-                    // Keep face core (|fx - 0.615| < 0.045) completely crisp; sway outer hair strands
+                if (hairOn && hairWeightY > 0.001f) {
+                    val faceDist = abs(fx - spineX)
                     val hairEdge = smoothStep(0.042f, 0.115f, faceDist)
                     if (hairEdge > 0.001f) {
-                        val tipBoost = 0.45f + 0.55f * smoothStep(0.06f, 0.17f, fy)
+                        val tipBoost = 0.45f + 0.55f * smoothStep(0.06f, neckY, fy)
                         val breeze = (sin(t * 1.45f + fy * 11.5f + fx * 4.2f) * 0.68f +
-                                sin(t * 2.55f + fy * 17.0f) * 0.32f) * speakBoost
+                            sin(t * 2.55f + fy * 17.0f) * 0.32f) * speakBoost
                         dx += breeze * (w * 0.0075f) * hairWeightY * hairEdge * tipBoost
                         dy += cos(t * 1.3f + fx * 8f) * (h * 0.0015f) * hairWeightY * hairEdge
                     }
                 }
 
-                // D. Loose coat / fabric breeze (left and right coat tails sway organically)
-                if (coatWeightY > 0.001f) {
-                    val distFromSpine = abs(fx - SPINE_X)
-                    val side = if (fx < SPINE_X) -1f else 1f
-                    // Keep central torso/legs anchored; animate flaring coat panels outward from |dx| > 0.115
-                    val fabricEdge = smoothStep(0.115f, 0.25f, distFromSpine)
+                if (clothOn && coatWeightY > 0.001f) {
+                    val distFromSpine = abs(fx - spineX)
+                    val side = if (fx < spineX) -1f else 1f
+                    val fabricEdge = smoothStep(0.11f, 0.25f, distFromSpine)
                     if (fabricEdge > 0.001f) {
                         val wave = sin(t * 1.18f + fy * 5.2f + fx * 3.5f) * 0.70f +
-                                sin(t * 2.05f + fy * 8.8f - side * 0.7f) * 0.30f
+                            sin(t * 2.05f + fy * 8.8f - side * 0.7f) * 0.30f
                         dx += wave * (w * 0.017f) * coatWeightY * coatLengthFactor * fabricEdge * speakBoost
                         dy += sin(t * 1.05f + fx * 9.0f + fy * 3.0f) * (h * 0.0032f) * coatWeightY * fabricEdge
                     }
@@ -570,74 +706,158 @@ class AvatarCharacterView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val bmp = bitmap ?: return
-        if (layoutW <= 0f || layoutH <= 0f) return
+        val wF = width.toFloat()
+        val hF = height.toFloat()
+        if (wF <= 0f || hF <= 0f) return
 
-        // Soft floor contact shadow directly under the character's boots
-        val footY = layoutTop + layoutH * 0.978f
-        val footCx = layoutLeft + layoutW * 0.60f
-        val shadowRx = layoutW * 0.24f
-        val shadowRy = layoutH * 0.014f
-        shadowPaint.shader = RadialGradient(
-            footCx, footY, shadowRx,
-            intArrayOf(Color.argb(38, 28, 30, 48), Color.argb(0, 28, 30, 48)),
-            floatArrayOf(0.15f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        tempRect.set(footCx - shadowRx, footY - shadowRy, footCx + shadowRx, footY + shadowRy)
-        canvas.drawOval(tempRect, shadowPaint)
+        // 1. Soft Neon Blue / Purple / Character Aura behind Character Stage
+        drawLuminousAura(canvas, wF, hF)
 
-        // 1. Draw full character mesh in 1 GPU call
-        canvas.drawBitmapMesh(bmp, MESH_COLS, MESH_ROWS, drawVerts, 0, null, 0, bitmapPaint)
+        // 2. Rigged 2D Sprite Pass (if this template renders mesh sprite)
+        if (spriteDrawingEnabled) {
+            val bmp = bitmap
+            if (bmp != null && !bmp.isRecycled && layoutW > 0f && layoutH > 0f) {
+                val footY = layoutTop + layoutH * 0.965f
+                val footCx = layoutLeft + layoutW * rig.spineX
+                val shadowRx = layoutW * 0.24f
+                val shadowRy = layoutH * 0.014f
+                shadowPaint.shader = RadialGradient(
+                    footCx, footY, shadowRx,
+                    intArrayOf(Color.argb(42, 24, 30, 56), Color.argb(0, 24, 30, 56)),
+                    floatArrayOf(0.15f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                tempRect.set(footCx - shadowRx, footY - shadowRy, footCx + shadowRx, footY + shadowRy)
+                canvas.drawOval(tempRect, shadowPaint)
 
-        // 2. Apply exact head-bone transform so eyes, eyelids, brows & mouth stay locked to the face
-        val pivotX = layoutLeft + SPINE_X * layoutW
-        val pivotY = layoutTop + NECK_Y * layoutH
-        headMatrix.reset()
-        headMatrix.postRotate(headTiltDeg, pivotX, pivotY)
-        headMatrix.postTranslate(headShiftX, headShiftY)
+                canvas.drawBitmapMesh(bmp, MESH_COLS, MESH_ROWS, drawVerts, 0, null, 0, bitmapPaint)
 
-        canvas.save()
-        canvas.concat(headMatrix)
-        drawEyesAndBrows(canvas)
-        drawMouthLipSync(canvas)
-        canvas.restore()
+                val pivotX = layoutLeft + rig.spineX * layoutW
+                val pivotY = layoutTop + rig.neckY * layoutH
+                headMatrix.reset()
+                headMatrix.postRotate(headTiltDeg, pivotX, pivotY)
+                headMatrix.postTranslate(headShiftX, headShiftY)
+
+                canvas.save()
+                canvas.concat(headMatrix)
+                drawFacialOverlays(canvas)
+                canvas.restore()
+            }
+        }
+
+        // 3. Subtle Floating Light Particles & Sparkles
+        if (customization.particlesEnabled && !isLowRamDevice) {
+            drawParticles(canvas, wF, hF)
+        }
     }
 
-    private fun drawEyesAndBrows(canvas: Canvas) {
-        val ew = EYE_W * layoutW
-        val eh = EYE_H * layoutH
+    private fun drawLuminousAura(canvas: Canvas, wF: Float, hF: Float) {
+        val intensity = customization.auraIntensity.coerceIn(0f, 1.5f)
+        if (intensity <= 0.03f) return
 
-        drawSingleEye(canvas, layoutLeft + EYE_L_X * layoutW, layoutTop + EYE_L_Y * layoutH, ew, eh)
-        drawSingleEye(canvas, layoutLeft + EYE_R_X * layoutW, layoutTop + EYE_R_Y * layoutH, ew, eh)
+        val baseColor = when (state) {
+            AvatarState.LISTENING -> Color.parseColor("#10B981")
+            AvatarState.THINKING -> Color.parseColor("#8B5CF6")
+            AvatarState.SPEAKING -> parseSafeColor(customization.auraColorHex, Color.parseColor("#3B82F6"))
+            AvatarState.IDLE -> parseSafeColor(customization.auraColorHex, Color.parseColor("#6366F1"))
+        }
+
+        val cx = wF * 0.5f + customization.offsetXNorm * wF
+        val cy = hF * 0.44f + customization.offsetYNorm * hF
+        val breath = sin(simTimeSec * 1.5f) * 0.05f
+        val reactive = if (state == AvatarState.SPEAKING) smoothAmp * 0.18f else if (state == AvatarState.LISTENING) 0.07f else 0f
+        val r = min(wF, hF) * (0.44f + breath + reactive)
+        val alphaCenter = ((42 + (smoothAmp * 52f).toInt()) * intensity).toInt().coerceIn(0, 120)
+
+        if (cachedAuraCx != cx || cachedAuraCy != cy || abs(cachedAuraR - r) > 4f || cachedAuraColor != baseColor || abs(cachedAuraAlpha - alphaCenter) > 4) {
+            cachedAuraCx = cx
+            cachedAuraCy = cy
+            cachedAuraR = r
+            cachedAuraColor = baseColor
+            cachedAuraAlpha = alphaCenter
+            val secondary = Color.parseColor("#A855F7")
+            auraPaint.shader = RadialGradient(
+                cx, cy, max(12f, r),
+                intArrayOf(
+                    Color.argb(alphaCenter, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)),
+                    Color.argb((alphaCenter * 0.55f).toInt(), Color.red(secondary), Color.green(secondary), Color.blue(secondary)),
+                    Color.argb(0, Color.red(secondary), Color.green(secondary), Color.blue(secondary))
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(cx, cy, r, auraPaint)
     }
 
-    private fun drawSingleEye(canvas: Canvas, cx: Float, cy: Float, ew: Float, eh: Float) {
-        // Subtle natural iris micro-gaze offset inside sclera
-        if (blinkProgress < 0.7f && (abs(gazeX) > 0.02f || abs(gazeY) > 0.02f)) {
+    private fun drawParticles(canvas: Canvas, wF: Float, hF: Float) {
+        val baseColor = parseSafeColor(customization.auraColorHex, Color.parseColor("#3B82F6"))
+        for (p in particles) {
+            val shimmer = (0.35f + 0.65f * abs(sin(simTimeSec * 2.2f + p.phase)))
+            val reactBoost = if (state == AvatarState.SPEAKING) 1f + smoothAmp * 0.6f else 1f
+            val alpha = (shimmer * 145 * customization.auraIntensity * reactBoost).toInt().coerceIn(0, 210)
+            if (alpha <= 5) continue
+            particlePaint.color = if (p.warm) {
+                Color.argb(alpha, 168, 85, 247)
+            } else {
+                Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
+            }
+            val px = p.nx * wF
+            val py = p.ny * hF
+            canvas.drawCircle(px, py, p.size * (0.8f + shimmer * 0.4f), particlePaint)
+        }
+    }
+
+    private fun drawFacialOverlays(canvas: Canvas) {
+        val ew = rig.eyeW * layoutW
+        val eh = rig.eyeH * layoutH
+        val lx = layoutLeft + rig.eyeLeftX * layoutW
+        val ly = layoutTop + rig.eyeLeftY * layoutH
+        val rx = layoutLeft + rig.eyeRightX * layoutW
+        val ry = layoutTop + rig.eyeRightY * layoutH
+
+        drawSingleEye(canvas, lx, ly, ew, eh, isLeft = true)
+        drawSingleEye(canvas, rx, ry, ew, eh, isLeft = false)
+
+        if (blushAlpha > 0.04f) {
+            blushPaint.color = Color.argb((blushAlpha * 75).toInt().coerceIn(0, 85), 244, 114, 148)
+            val cw = ew * 0.68f
+            val ch = eh * 0.55f
+            tempRect.set(lx - cw * 0.5f, ly + eh * 1.45f, lx + cw * 0.5f, ly + eh * 1.45f + ch)
+            canvas.drawOval(tempRect, blushPaint)
+            tempRect.set(rx - cw * 0.5f, ry + eh * 1.45f, rx + cw * 0.5f, ry + eh * 1.45f + ch)
+            canvas.drawOval(tempRect, blushPaint)
+        }
+
+        if (rig.hasMouthOverlay && capabilities.supportsLipSync && customization.lipSyncEnabled) {
+            drawMouthLipSync(canvas)
+        }
+    }
+
+    private fun drawSingleEye(canvas: Canvas, cx: Float, cy: Float, ew: Float, eh: Float, isLeft: Boolean) {
+        if (capabilities.supportsGaze && customization.gazeEnabled && blinkProgress < 0.7f && (abs(gazeX) > 0.02f || abs(gazeY) > 0.02f)) {
             val gx = cx + gazeX * ew * 0.09f
             val gy = cy + gazeY * eh * 0.16f
-            canvas.drawCircle(gx, gy, ew * 0.12f, irisPaint)
-            canvas.drawCircle(gx - ew * 0.05f, gy - eh * 0.14f, ew * 0.045f, eyeHighlightPaint)
+            canvas.drawCircle(gx, gy, ew * 0.11f, irisPaint)
+            canvas.drawCircle(gx - ew * 0.045f, gy - eh * 0.12f, ew * 0.042f, eyeHighlightPaint)
         }
 
-        // Subtle eyebrow expression lift (soft shadow/highlight above eye without painting over lines)
-        if (eyebrowLift > 0.08f) {
-            val browY = cy - eh * 1.45f - eyebrowLift * eh * 0.25f
-            lashPaint.color = Color.argb((eyebrowLift * 55).toInt().coerceIn(0, 65), 75, 55, 42)
-            lashPaint.strokeWidth = max(1f, layoutW * 0.0022f)
-            canvas.drawLine(cx - ew * 0.42f, browY, cx + ew * 0.42f, browY - eh * 0.08f, lashPaint)
+        val browShift = eyebrowLift - browFurrow * 0.35f
+        if (abs(browShift) > 0.06f) {
+            val browY = cy - eh * 1.4f - browShift * eh * 0.25f
+            val tilt = browFurrow * eh * 0.22f * (if (isLeft) -1f else 1f)
+            lashPaint.color = Color.argb(min(75, (abs(browShift) * 65).toInt()), 65, 45, 38)
+            lashPaint.strokeWidth = max(1.1f, layoutW * 0.0024f)
+            canvas.drawLine(cx - ew * 0.42f, browY - tilt, cx + ew * 0.42f, browY + tilt, lashPaint)
         }
 
-        // Blink / half-blink eyelid cover clipped tightly inside eye opening (avoids hair overlap)
-        if (blinkProgress > 0.02f) {
+        if (capabilities.supportsBlinking && customization.blinkingEnabled && blinkProgress > 0.02f) {
             val topY = cy - eh * 0.52f
-            val coverH = eh * 1.48f * blinkProgress
+            val coverH = eh * 1.50f * blinkProgress
             tempRect.set(cx - ew * 0.48f, topY, cx + ew * 0.48f, topY + coverH)
             skinPaint.color = skinColor
             canvas.drawRoundRect(tempRect, ew * 0.35f, eh * 0.38f, skinPaint)
 
-            // Crisp curved upper eyelash contour descending as eyelid closes
             val lashY = topY + coverH
             lashPaint.color = Color.argb(235, 34, 24, 22)
             lashPaint.strokeWidth = max(1.3f, layoutW * 0.0038f)
@@ -651,29 +871,25 @@ class AvatarCharacterView @JvmOverloads constructor(
     private fun drawMouthLipSync(canvas: Canvas) {
         if (mouthOpen < 0.03f) return
 
-        val mx = layoutLeft + MOUTH_X * layoutW
-        val my = layoutTop + MOUTH_Y * layoutH
+        val mx = layoutLeft + rig.mouthX * layoutW
+        val my = layoutTop + rig.mouthY * layoutH
 
-        // Dynamic mouth dimensions driven by spectral bands (bass -> jaw drop, high -> lip width)
-        val widthScale = (0.72f + mouthSpread * 0.52f - mouthRound * 0.30f).coerceIn(0.50f, 1.22f)
-        val mw = MOUTH_W * layoutW * widthScale
-        val mh = MOUTH_H * layoutH * (0.24f + mouthOpen * 0.92f)
+        val widthScale = (0.72f + mouthSpread * 0.52f - mouthRound * 0.32f).coerceIn(0.46f, 1.24f)
+        val mw = rig.mouthW * layoutW * widthScale
+        val mh = rig.mouthH * layoutH * (0.24f + mouthOpen * 0.94f)
 
-        // 1. Softly cover the static smile line & upturned right corner completely with skin tone
         skinPaint.color = skinColor
-        val maskW = MOUTH_W * layoutW * 0.72f
-        val maskH = MOUTH_H * layoutH * 0.62f
-        tempRect.set(mx - maskW * 0.92f, my - maskH * 0.70f, mx + maskW * 1.08f, my + maskH * 0.65f + mh * 0.40f)
+        val maskW = rig.mouthW * layoutW * 0.75f
+        val maskH = rig.mouthH * layoutH * 0.65f
+        tempRect.set(mx - maskW * 0.95f, my - maskH * 0.72f, mx + maskW * 1.05f, my + maskH * 0.68f + mh * 0.42f)
         canvas.drawOval(tempRect, skinPaint)
 
-        // Subtle chin drop shadow when jaw opens wide
         if (mouthOpen > 0.25f) {
             mouthFillPaint.color = Color.argb((mouthOpen * 45).toInt().coerceIn(0, 52), 165, 118, 92)
             tempRect.set(mx - mw * 0.36f, my + mh * 0.85f, mx + mw * 0.36f, my + mh * 1.12f)
             canvas.drawOval(tempRect, mouthFillPaint)
         }
 
-        // 2. Inner dark mouth cavity
         val topLipY = my - mh * 0.16f
         val botLipY = my + mh * 0.84f
         val midY = (topLipY + botLipY) * 0.5f
@@ -687,12 +903,9 @@ class AvatarCharacterView @JvmOverloads constructor(
         mouthFillPaint.color = Color.rgb(66, 22, 24)
         canvas.drawPath(tempPath, mouthFillPaint)
 
-        // 3. Clip inside mouth cavity for teeth & tongue
         canvas.save()
         canvas.clipPath(tempPath)
-
-        // Upper teeth row (visible on open speech & 'ee'/'s' spread)
-        if (mouthOpen > 0.18f) {
+        if (targetViseme.teethVisible || mouthOpen > 0.18f) {
             mouthFillPaint.color = Color.rgb(246, 241, 236)
             tempRect.set(
                 mx - mw * 0.42f,
@@ -702,8 +915,6 @@ class AvatarCharacterView @JvmOverloads constructor(
             )
             canvas.drawRoundRect(tempRect, mw * 0.08f, mh * 0.12f, mouthFillPaint)
         }
-
-        // Soft curved tongue on lower floor when open > 0.28
         if (mouthOpen > 0.28f) {
             mouthFillPaint.color = Color.rgb(192, 92, 94)
             tempRect.set(
@@ -716,7 +927,6 @@ class AvatarCharacterView @JvmOverloads constructor(
         }
         canvas.restore()
 
-        // 4. Crisp anime cel-shaded lip contour
         mouthStrokePaint.color = Color.argb(230, 48, 28, 24)
         mouthStrokePaint.strokeWidth = max(1.2f, layoutW * 0.0032f)
         tempPath2.reset()
@@ -735,5 +945,13 @@ class AvatarCharacterView @JvmOverloads constructor(
     private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {
         val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
+    }
+
+    private fun parseSafeColor(hex: String, fallback: Int): Int {
+        return try {
+            Color.parseColor(hex.trim())
+        } catch (_: Exception) {
+            fallback
+        }
     }
 }

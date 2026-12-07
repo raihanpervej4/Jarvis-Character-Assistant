@@ -1,0 +1,22 @@
+{
+  "id": "character_06",
+  "name": "Furina Hydro Stage",
+  "subtitle": "Live Motion Video Loop • Voice-Reactive Halo Stage",
+  "format": "animated_video",
+  "preview": "idle.mp4",
+  "idle": "idle.mp4",
+  "auraColor": "#3B82F6",
+  "capabilities": {
+    "lipSync": false,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": [],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": false,
+    "soundAssets": false
+  }
+}

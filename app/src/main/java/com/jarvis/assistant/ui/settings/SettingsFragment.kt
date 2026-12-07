@@ -211,7 +211,16 @@ class SettingsFragment : Fragment() {
             binding.tvRgbEdgeSubtitle.text = "OFF • Tap to enable RGB edge border glow"
         }
 
-        // UI Design Studio status
+        // UI Templates (Live AI Character Gallery) status
+        val templates = com.jarvis.assistant.character.CharacterRepository.refreshCatalog(requireContext(), preferences)
+        val activeChar = com.jarvis.assistant.character.CharacterRepository.activeTemplate.value
+        binding.tvUiTemplatesBadge.text = "${templates.size} LIVE"
+        binding.tvUiTemplatesSubtitle.text = if (activeChar != null) {
+            "Active: ${activeChar.effectiveName} • Tap to browse/edit"
+        } else {
+            "${templates.size} Animated Characters Available"
+        }
+
         // 10 Official Service Connectors summary
         val connectedServices = com.jarvis.assistant.connectors.ServiceConnectorId.values().count { id ->
             com.jarvis.assistant.connectors.ServiceConnectorsManager.getState(id, preferences).isConnected
@@ -301,6 +310,10 @@ class SettingsFragment : Fragment() {
         }
 
         // Section 3: Appearance & Security
+        binding.rowUiTemplates.setOnClickListener {
+            startActivity(Intent(requireContext(), com.jarvis.assistant.ui.templates.UiTemplatesActivity::class.java))
+        }
+
         binding.rowAppTheme.setOnClickListener {
             ThemeSelectionBottomSheet.newInstance().show(childFragmentManager, ThemeSelectionBottomSheet.TAG)
         }

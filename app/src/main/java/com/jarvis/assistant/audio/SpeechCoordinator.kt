@@ -48,6 +48,7 @@ object SpeechCoordinator {
         for ((_, handler) in stopHandlers) {
             runCatching { handler.invoke() }
         }
+        com.jarvis.assistant.character.CharacterStateEngine.onSpeechAudioStopped()
     }
 
     fun normalizeForDedup(text: String): String {

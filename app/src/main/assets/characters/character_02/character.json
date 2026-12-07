@@ -1,0 +1,41 @@
+{
+  "id": "character_02",
+  "name": "Doma Frost Core",
+  "subtitle": "Rigged Expressive Rig • Dynamic Lip-Sync & Hair Flow",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.jpg",
+  "sprite": "preview.jpg",
+  "auraColor": "#38BDF8",
+  "rig": {
+    "spineX": 0.514,
+    "neckY": 0.235,
+    "eyeLeftX": 0.486,
+    "eyeLeftY": 0.146,
+    "eyeRightX": 0.550,
+    "eyeRightY": 0.149,
+    "eyeW": 0.038,
+    "eyeH": 0.015,
+    "mouthX": 0.514,
+    "mouthY": 0.178,
+    "mouthW": 0.046,
+    "mouthH": 0.020,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

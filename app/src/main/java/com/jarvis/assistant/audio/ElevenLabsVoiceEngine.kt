@@ -8,6 +8,8 @@ import android.media.MediaPlayer
 import android.os.Build
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.character.CharacterStateEngine
+import com.jarvis.assistant.character.VisemeLipSyncEngine
 import com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -51,6 +53,19 @@ object ElevenLabsVoiceEngine {
     private var activePlayer: MediaPlayer? = null
     @Volatile
     private var activeCompletionLatch: CountDownLatch? = null
+    @Volatile
+    private var currentEnvelope: VisemeLipSyncEngine.DecodedAudioEnvelope? = null
+
+    fun currentDecodedEnvelope(): VisemeLipSyncEngine.DecodedAudioEnvelope? = currentEnvelope
+
+    fun currentPlaybackPositionMs(): Long = synchronized(playerLock) {
+        try {
+            val p = activePlayer
+            if (p != null && p.isPlaying) p.currentPosition.toLong().coerceAtLeast(0L) else -1L
+        } catch (_: Exception) {
+            -1L
+        }
+    }
 
     init {
         SpeechCoordinator.registerStopHandler(SpeechCoordinator.Engine.ELEVENLABS) {
@@ -182,6 +197,8 @@ object ElevenLabsVoiceEngine {
                 }
                 if (mp3File == null) return false
 
+                currentEnvelope = VisemeLipSyncEngine.decodeFileEnvelope(mp3File, stepMs = 25L)
+                CharacterStateEngine.onSpeechAudioStarted(text)
                 playAudioFile(ctx, mp3File, onStart, onComplete)
             }
         } finally {
@@ -284,6 +301,8 @@ object ElevenLabsVoiceEngine {
         val notifyDone = {
             if (!completionFired) {
                 completionFired = true
+                currentEnvelope = null
+                CharacterStateEngine.onSpeechAudioStopped()
                 runCatching { file.delete() }
                 abandonFocus(context)
                 latch.countDown()
@@ -355,9 +374,11 @@ object ElevenLabsVoiceEngine {
                 runCatching { p.release() }
             }
             activePlayer = null
+            currentEnvelope = null
             latchToRelease = activeCompletionLatch
             activeCompletionLatch = null
         }
+        CharacterStateEngine.onSpeechAudioStopped()
         latchToRelease?.countDown()
     }
 

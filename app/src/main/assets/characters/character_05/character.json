@@ -1,0 +1,41 @@
+{
+  "id": "character_05",
+  "name": "Mikey Toman Captain",
+  "subtitle": "Rigged Full-Body Character • Coat Breeze & Full Expressions",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.jpg",
+  "sprite": "preview.jpg",
+  "auraColor": "#8B5CF6",
+  "rig": {
+    "spineX": 0.505,
+    "neckY": 0.205,
+    "eyeLeftX": 0.474,
+    "eyeLeftY": 0.138,
+    "eyeRightX": 0.534,
+    "eyeRightY": 0.138,
+    "eyeW": 0.034,
+    "eyeH": 0.013,
+    "mouthX": 0.504,
+    "mouthY": 0.166,
+    "mouthW": 0.036,
+    "mouthH": 0.011,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

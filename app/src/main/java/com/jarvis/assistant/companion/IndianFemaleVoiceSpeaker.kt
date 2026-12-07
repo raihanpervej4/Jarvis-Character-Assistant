@@ -19,6 +19,10 @@ import com.jarvis.assistant.audio.ElevenLabsVoiceEngine
 import com.jarvis.assistant.audio.GeminiNativeVoiceSpeaker
 import com.jarvis.assistant.audio.SpeechCoordinator
 import com.jarvis.assistant.background.JarvisConversationService
+import com.jarvis.assistant.character.CharacterStateEngine
+import com.jarvis.assistant.character.MouthViseme
+import com.jarvis.assistant.character.VisemeFrame
+import com.jarvis.assistant.character.VisemeLipSyncEngine
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -49,7 +53,14 @@ object IndianFemaleVoiceSpeaker {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val queue = ConcurrentLinkedQueue<QueuedLine>()
     private val completionCallbacks = ConcurrentHashMap<String, () -> Unit>()
+    private val activeTextsByUtterance = ConcurrentHashMap<String, String>()
     private val elevenLabsExecutor = Executors.newSingleThreadExecutor()
+    private val ttsVisemeLock = Any()
+    private var ttsVisemeThread: Thread? = null
+    @Volatile
+    private var ttsRangeEventsObserved = false
+    @Volatile
+    private var currentActiveUtteranceId: String? = null
 
     @Volatile
     private var appContext: Context? = null
@@ -82,9 +93,13 @@ object IndianFemaleVoiceSpeaker {
 
     fun stopAndroidTtsOnly() {
         queue.clear()
+        activeTextsByUtterance.clear()
+        currentActiveUtteranceId = null
+        stopTtsVisemeDriver()
         val callbacks = completionCallbacks.values.toList()
         completionCallbacks.clear()
         isAndroidTtsSpeaking = false
+        CharacterStateEngine.onSpeechAudioStopped()
         runOnMain {
             runCatching { tts?.stop() }
             abandonFocus(appContext)
@@ -252,7 +267,35 @@ object IndianFemaleVoiceSpeaker {
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {
                             isAndroidTtsSpeaking = true
+                            currentActiveUtteranceId = utteranceId
+                            ttsRangeEventsObserved = false
+                            val spokenText = utteranceId?.let { activeTextsByUtterance[it] }.orEmpty()
+                            CharacterStateEngine.onSpeechAudioStarted(spokenText)
+                            if (spokenText.isNotBlank()) {
+                                startFallbackTtsVisemeTimeline(utteranceId, spokenText)
+                            }
                         }
+
+                        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+                            ttsRangeEventsObserved = true
+                            val spokenText = utteranceId?.let { activeTextsByUtterance[it] } ?: return
+                            if (start < 0 || end <= start || end > spokenText.length) return
+                            val slice = spokenText.substring(start, end)
+                            val visemes = VisemeLipSyncEngine.extractVisemesFromText(slice)
+                            if (visemes.isEmpty()) return
+                            val stepMs = (slice.length * 42L).coerceIn(45L, 260L) / visemes.size.coerceAtLeast(1)
+                            Thread {
+                                for (v in visemes) {
+                                    if (!isAndroidTtsSpeaking || currentActiveUtteranceId != utteranceId) break
+                                    val intensity = if (v == MouthViseme.SIL) 0f else 0.72f
+                                    CharacterStateEngine.onExternalVisemeFrame(
+                                        VisemeFrame(viseme = v, intensity = intensity)
+                                    )
+                                    try { Thread.sleep(stepMs.coerceIn(30L, 90L)) } catch (_: InterruptedException) { break }
+                                }
+                            }.apply { isDaemon = true; start() }
+                        }
+
                         override fun onDone(utteranceId: String?) {
                             finishUtterance(utteranceId)
                         }
@@ -283,14 +326,56 @@ object IndianFemaleVoiceSpeaker {
 
     private fun finishUtterance(utteranceId: String?) {
         if (!utteranceId.isNullOrBlank()) {
+            activeTextsByUtterance.remove(utteranceId)
+            if (currentActiveUtteranceId == utteranceId) {
+                currentActiveUtteranceId = null
+                stopTtsVisemeDriver()
+            }
             completionCallbacks.remove(utteranceId)?.let { runCatching { it.invoke() } }
         }
         val c = appContext
         if (queue.isEmpty() || c == null) {
             isAndroidTtsSpeaking = false
+            CharacterStateEngine.onSpeechAudioStopped()
             abandonFocus(c)
         } else {
             runOnMain { flushQueue(c) }
+        }
+    }
+
+    private fun startFallbackTtsVisemeTimeline(utteranceId: String?, spokenText: String) {
+        stopTtsVisemeDriver()
+        val estMs = (spokenText.length * 65L).coerceIn(500L, 18_000L)
+        val timeline = VisemeLipSyncEngine.buildTextVisemeTimeline(spokenText, estMs)
+        if (timeline.isEmpty()) return
+        synchronized(ttsVisemeLock) {
+            ttsVisemeThread = Thread {
+                val startAt = System.currentTimeMillis()
+                try {
+                    while (!Thread.currentThread().isInterrupted &&
+                        isAndroidTtsSpeaking &&
+                        currentActiveUtteranceId == utteranceId
+                    ) {
+                        if (ttsRangeEventsObserved) break
+                        val elapsed = System.currentTimeMillis() - startAt
+                        if (elapsed > estMs) break
+                        val frame = VisemeLipSyncEngine.sampleTimelineAt(timeline, elapsed)
+                        CharacterStateEngine.onExternalVisemeFrame(frame)
+                        Thread.sleep(36L)
+                    }
+                } catch (_: InterruptedException) {
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    private fun stopTtsVisemeDriver() {
+        synchronized(ttsVisemeLock) {
+            ttsVisemeThread?.interrupt()
+            ttsVisemeThread = null
         }
     }
 
@@ -302,6 +387,7 @@ object IndianFemaleVoiceSpeaker {
         requestTransientFocus(context)
         while (queue.isNotEmpty()) {
             val line = queue.poll() ?: break
+            activeTextsByUtterance[line.id] = line.text
             configureVoiceForLanguage(engine, line.languageCode)
             val params = Bundle().apply {
                 putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, line.id)

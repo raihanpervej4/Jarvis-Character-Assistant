@@ -1,0 +1,41 @@
+{
+  "id": "myra_default",
+  "name": "MYRA Neural Guardian",
+  "subtitle": "Default Flagship Full-Body 2D Rig",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.png",
+  "sprite": "preview.png",
+  "auraColor": "#6366F1",
+  "rig": {
+    "spineX": 0.623,
+    "neckY": 0.165,
+    "eyeLeftX": 0.588,
+    "eyeLeftY": 0.0933,
+    "eyeRightX": 0.660,
+    "eyeRightY": 0.0933,
+    "eyeW": 0.034,
+    "eyeH": 0.0095,
+    "mouthX": 0.626,
+    "mouthY": 0.1274,
+    "mouthW": 0.042,
+    "mouthH": 0.0138,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

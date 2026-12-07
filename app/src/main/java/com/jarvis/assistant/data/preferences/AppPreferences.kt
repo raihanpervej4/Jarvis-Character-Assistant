@@ -99,6 +99,8 @@ class AppPreferences(context: Context) {
         private const val KEY_RGB_EDGE_THICKNESS = "key_rgb_edge_thickness"
         private const val KEY_RGB_EDGE_INTENSITY = "key_rgb_edge_intensity"
         private const val KEY_RGB_EDGE_SPEED = "key_rgb_edge_speed"
+        private const val KEY_SELECTED_LIVE_CHARACTER_ID = "key_selected_live_character_id"
+        private const val PREFIX_CHARACTER_EDIT = "char_edit_"
     }
 
     var isOwnerVoiceEnabled: Boolean
@@ -566,5 +568,20 @@ class AppPreferences(context: Context) {
         val updated = getUsedLicenseKeys().toMutableSet()
         updated.add(key.trim().uppercase(java.util.Locale.ROOT))
         prefs.edit().putStringSet(KEY_LICENSE_USED_KEYS, updated).apply()
+    }
+
+    var selectedLiveCharacterId: String
+        get() = prefs.getString(KEY_SELECTED_LIVE_CHARACTER_ID, "myra_default")?.ifBlank { "myra_default" } ?: "myra_default"
+        set(value) = prefs.edit().putString(KEY_SELECTED_LIVE_CHARACTER_ID, value.trim().ifBlank { "myra_default" }).apply()
+
+    fun getCharacterCustomizationJson(characterId: String): String =
+        prefs.getString("$PREFIX_CHARACTER_EDIT$characterId", "") ?: ""
+
+    fun setCharacterCustomizationJson(characterId: String, json: String) {
+        prefs.edit().putString("$PREFIX_CHARACTER_EDIT$characterId", json).apply()
+    }
+
+    fun removeCharacterCustomization(characterId: String) {
+        prefs.edit().remove("$PREFIX_CHARACTER_EDIT$characterId").apply()
     }
 }

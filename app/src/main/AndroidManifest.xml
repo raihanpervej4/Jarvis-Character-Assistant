@@ -160,6 +160,18 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ui.templates.UiTemplatesActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.templates.CharacterEditorActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.phone.LockScreenUnlockActivity"
             android:exported="false"
             android:excludeFromRecents="true"

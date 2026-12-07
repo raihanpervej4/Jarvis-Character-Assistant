@@ -1,0 +1,41 @@
+{
+  "id": "character_01",
+  "name": "Yoriichi Sun Breath",
+  "subtitle": "Rigged Full-Body Character • Hair & Coat Physics",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.jpg",
+  "sprite": "preview.jpg",
+  "auraColor": "#EF4444",
+  "rig": {
+    "spineX": 0.495,
+    "neckY": 0.178,
+    "eyeLeftX": 0.460,
+    "eyeLeftY": 0.118,
+    "eyeRightX": 0.532,
+    "eyeRightY": 0.118,
+    "eyeW": 0.042,
+    "eyeH": 0.014,
+    "mouthX": 0.495,
+    "mouthY": 0.150,
+    "mouthW": 0.036,
+    "mouthH": 0.012,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

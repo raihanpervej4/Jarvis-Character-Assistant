@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.Base64
 import android.util.Log
 import com.jarvis.assistant.JarvisApp
+import com.jarvis.assistant.character.CharacterStateEngine
 import com.jarvis.assistant.data.model.GeminiConstants
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -284,12 +285,18 @@ object GeminiNativeVoiceSpeaker {
 
         return try {
             synchronized(playerLock) { activeTrack = track }
+            CharacterStateEngine.onSpeechAudioStarted()
             track.play()
+            val frameStepBytes = 960 // 20ms at 24kHz 16-bit mono
             var offset = 0
             while (offset < pcm.size && !stopSignal.get()) {
-                val len = minOf(4096, pcm.size - offset)
+                val len = minOf(frameStepBytes, pcm.size - offset) and 1.inv()
+                if (len <= 0) break
                 val written = track.write(pcm, offset, len)
                 if (written <= 0) break
+                val slice = pcm.copyOfRange(offset, offset + written)
+                val freq = AudioUtils.analyzeFrequency(slice, slice.size, SAMPLE_RATE)
+                CharacterStateEngine.onPcmAudioFrame(freq)
                 offset += written
             }
             if (!stopSignal.get()) {
@@ -298,7 +305,7 @@ object GeminiNativeVoiceSpeaker {
                 while (!stopSignal.get() && System.currentTimeMillis() - startWait < (durationMs + 450L)) {
                     val head = runCatching { track.playbackHeadPosition.toLong() }.getOrDefault(0L)
                     if (head >= (pcm.size / 2L)) break
-                    Thread.sleep(40L)
+                    Thread.sleep(25L)
                 }
             }
             true
@@ -306,6 +313,7 @@ object GeminiNativeVoiceSpeaker {
             Log.e(TAG, "AudioTrack playback failed: ${e.message}")
             false
         } finally {
+            CharacterStateEngine.onSpeechAudioStopped()
             synchronized(playerLock) {
                 if (activeTrack === track) activeTrack = null
             }

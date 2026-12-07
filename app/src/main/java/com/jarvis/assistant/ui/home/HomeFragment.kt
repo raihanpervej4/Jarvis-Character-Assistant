@@ -26,6 +26,8 @@ import com.jarvis.assistant.automation.agent.AgentTaskEngine
 import com.jarvis.assistant.automation.agent.AgentTaskSnapshot
 import com.jarvis.assistant.automation.agent.TaskStepStatus
 import com.jarvis.assistant.background.JarvisConversationService
+import com.jarvis.assistant.character.CharacterRepository
+import com.jarvis.assistant.character.CharacterStateEngine
 import com.jarvis.assistant.data.model.ConversationState
 import com.jarvis.assistant.data.model.GeminiConstants
 import com.jarvis.assistant.databinding.FragmentHomeBinding
@@ -70,6 +72,10 @@ class HomeFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         createTaskFallbackPanel()
+        CharacterRepository.refreshCatalog(requireContext())
+        CharacterRepository.getSelectedTemplate(requireContext())?.let { active ->
+            binding.avatarCharacterView.setTemplate(active)
+        }
 
         // Top Bar Controls
         binding.btnTopMenu.setOnClickListener {
@@ -243,16 +249,36 @@ class HomeFragment : Fragment() {
                     }
                 }
 
-                // Real-time Audio Spectral & Lip Sync feed
+                // Real-time Audio Spectral, Character State Engine, Expression & Viseme feed
+                launch {
+                    CharacterRepository.activeTemplate.collect { tpl ->
+                        if (tpl != null) {
+                            binding.avatarCharacterView.setTemplate(tpl)
+                        }
+                    }
+                }
+
+                launch {
+                    CharacterStateEngine.engineState.collect { st ->
+                        binding.avatarCharacterView.setEngineState(st)
+                    }
+                }
+
+                launch {
+                    CharacterStateEngine.expression.collect { exp ->
+                        binding.avatarCharacterView.setExpression(exp)
+                    }
+                }
+
+                launch {
+                    CharacterStateEngine.visemeFrame.collect { viseme ->
+                        binding.avatarCharacterView.setVisemeFrame(viseme)
+                    }
+                }
+
                 launch {
                     viewModel.audioFrequency.collect { freq ->
-                        binding.avatarCharacterView.setAudioData(
-                            amp = freq.amplitude,
-                            pitchHz = freq.pitchHz,
-                            bass = freq.bass,
-                            mid = freq.mid,
-                            high = freq.high
-                        )
+                        binding.avatarCharacterView.setAudioData(freq)
                         val waveLevel = if (currentActiveState == ConversationState.SPEAKING ||
                             currentActiveState == ConversationState.LISTENING
                         ) freq.amplitude else 0f
@@ -480,6 +506,10 @@ class HomeFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (_binding != null && !isHidden) {
+            CharacterRepository.refreshCatalog(requireContext())
+            CharacterRepository.getSelectedTemplate(requireContext())?.let { tpl ->
+                binding.avatarCharacterView.setTemplate(tpl)
+            }
             binding.avatarCharacterView.setPaused(false)
             renderTaskFallback(AgentTaskEngine.taskState.value)
         }

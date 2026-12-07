@@ -464,6 +464,12 @@ class JarvisConversationService : Service() {
     private fun setConversationState(state: ConversationState) {
         if (_conversationState.value != state) {
             _conversationState.value = state
+            com.jarvis.assistant.character.CharacterStateEngine.onConversationStateChanged(
+                convState = state,
+                isSessionOn = _isSessionOn.value,
+                isMuted = audioRecorder?.isMuted == true,
+                hasError = _liveError.value != null
+            )
             updateNotification()
         }
     }
@@ -825,11 +831,13 @@ class JarvisConversationService : Service() {
                     elevenLabsTurnJob = null
                     isElevenLabsTurnInProgress = false
                     SpeechCoordinator.notifyStarting(SpeechCoordinator.Engine.GEMINI_PCM)
+                    com.jarvis.assistant.character.CharacterStateEngine.onSpeechAudioStarted(currentTurnAssistantText.toString())
                     setConversationState(ConversationState.SPEAKING)
                 } else {
                     lastPlaybackEndTime = System.currentTimeMillis()
                     _audioLevel.value = 0f
                     _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
+                    com.jarvis.assistant.character.CharacterStateEngine.onSpeechAudioStopped()
                     finalizeTurn()
                     if (_isSessionOn.value) {
                         setConversationState(ConversationState.IDLE)
@@ -845,9 +853,11 @@ class JarvisConversationService : Service() {
                 if (_conversationState.value == ConversationState.SPEAKING) {
                     _audioLevel.value = freq.amplitude
                     _audioFrequency.value = freq
+                    com.jarvis.assistant.character.CharacterStateEngine.onPcmAudioFrame(freq)
                 } else if (freq.amplitude == 0f) {
                     _audioLevel.value = 0f
                     _audioFrequency.value = freq
+                    com.jarvis.assistant.character.CharacterStateEngine.onSpeechAudioStopped()
                 }
             }
         ).apply { start() }
@@ -984,6 +994,9 @@ class JarvisConversationService : Service() {
                                 }
                             }
                             _liveAssistantResponse.value = currentTurnAssistantText.toString().trim()
+                            com.jarvis.assistant.character.CharacterStateEngine.inferExpressionFromText(
+                                _liveAssistantResponse.value
+                            )
                             val assistantText = currentTurnAssistantText.toString().lowercase(Locale.ROOT)
                             Log.d("JarvisService", "Assistant text so far: '$assistantText'")
                         }
@@ -1177,20 +1190,39 @@ class JarvisConversationService : Service() {
                                                     interruptPrevious = true,
                                                     onStart = {
                                                         setConversationState(ConversationState.SPEAKING)
+                                                        val env = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.currentDecodedEnvelope()
+                                                        val timeline = com.jarvis.assistant.character.VisemeLipSyncEngine.buildTextVisemeTimeline(
+                                                            textToSpeak,
+                                                            env?.durationMs ?: (textToSpeak.length * 62L).coerceIn(600L, 25_000L)
+                                                        )
                                                         ampJob = serviceScope.launch {
-                                                            var phase = 0f
                                                             while (isActive && com.jarvis.assistant.audio.ElevenLabsVoiceEngine.isPlaying()) {
-                                                                phase += 0.35f
-                                                                val level = (0.35f + 0.25f * kotlin.math.abs(kotlin.math.sin(phase))).coerceIn(0.1f, 0.8f)
-                                                                _audioLevel.value = level
-                                                                _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData(
-                                                                    amplitude = level,
-                                                                    bass = level * 0.85f,
-                                                                    mid = level * 0.95f,
-                                                                    high = level * 0.65f,
-                                                                    pitchHz = 185f
-                                                                )
-                                                                delay(50L)
+                                                                val posMs = com.jarvis.assistant.audio.ElevenLabsVoiceEngine.currentPlaybackPositionMs()
+                                                                if (posMs >= 0L) {
+                                                                    val envLevel = if (env != null && env.energies.isNotEmpty()) {
+                                                                        val idx = (posMs / env.stepMs).toInt().coerceIn(0, env.energies.lastIndex)
+                                                                        env.energies[idx]
+                                                                    } else {
+                                                                        com.jarvis.assistant.character.VisemeLipSyncEngine.sampleTimelineAt(timeline, posMs).intensity
+                                                                    }
+                                                                    val visemeKey = com.jarvis.assistant.character.VisemeLipSyncEngine.sampleTimelineAt(timeline, posMs)
+                                                                    val blendedIntensity = if (env != null) {
+                                                                        if (envLevel < 0.04f) 0f else (envLevel * 0.72f + visemeKey.intensity * 0.28f).coerceIn(0f, 1f)
+                                                                    } else visemeKey.intensity
+
+                                                                    com.jarvis.assistant.character.CharacterStateEngine.onExternalVisemeFrame(
+                                                                        visemeKey.copy(intensity = blendedIntensity)
+                                                                    )
+                                                                    _audioLevel.value = envLevel
+                                                                    _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData(
+                                                                        amplitude = envLevel,
+                                                                        bass = visemeKey.bass.coerceAtLeast(envLevel * 0.65f),
+                                                                        mid = envLevel,
+                                                                        high = visemeKey.high.coerceAtLeast(envLevel * 0.45f),
+                                                                        pitchHz = 185f
+                                                                    )
+                                                                }
+                                                                delay(25L)
                                                             }
                                                         }
                                                     },
@@ -1199,6 +1231,7 @@ class JarvisConversationService : Service() {
                                                         lastPlaybackEndTime = System.currentTimeMillis()
                                                         _audioLevel.value = 0f
                                                         _audioFrequency.value = com.jarvis.assistant.audio.AudioFrequencyData()
+                                                        com.jarvis.assistant.character.CharacterStateEngine.onSpeechAudioStopped()
                                                     }
                                                 )
                                                 if (!spoken) {
