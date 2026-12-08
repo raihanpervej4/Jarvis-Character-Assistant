@@ -25,6 +25,7 @@ import com.jarvis.assistant.character.CharacterRigConfig
 import com.jarvis.assistant.character.CharacterTemplate
 import com.jarvis.assistant.character.MouthViseme
 import com.jarvis.assistant.character.UniversalFaceLandmarkDetector
+import com.jarvis.assistant.character.UniversalHumanMotionController
 import com.jarvis.assistant.character.VisemeFrame
 import kotlin.math.PI
 import kotlin.math.abs
@@ -138,6 +139,9 @@ class AvatarCharacterView @JvmOverloads constructor(
     private var lastFrameMs = 0L
     private var idleThrottleToggle = false
 
+    private var humanMotionProfile = UniversalHumanMotionController.profileForTemplate(null, rig)
+    private val motionSample = UniversalHumanMotionController.MotionSample()
+
     // Mesh & Paint objects (zero allocations inside onDraw)
     private val vertCount = (MESH_COLS + 1) * (MESH_ROWS + 1)
     private val baseVerts = FloatArray(vertCount * 2)
@@ -221,6 +225,7 @@ class AvatarCharacterView @JvmOverloads constructor(
         rig = AvatarPositionController.sanitizeRig(template.effectiveRig)
         capabilities = template.capabilities
         customization = template.customization
+        humanMotionProfile = UniversalHumanMotionController.profileForTemplate(template, rig)
 
         val newKey = "${template.id}|${template.files.spriteFile}|${template.files.previewFile}|${template.customization.customPreviewPath}|${template.customization.calibratedImageKey}"
         if (forceReloadBitmap || prev == null || loadingKey != newKey || bitmap == null) {
@@ -246,6 +251,7 @@ class AvatarCharacterView @JvmOverloads constructor(
 
     fun previewCalibratedRig(newRig: CharacterRigConfig) {
         rig = AvatarPositionController.sanitizeRig(newRig)
+        humanMotionProfile = UniversalHumanMotionController.profileForTemplate(activeTemplate, rig)
         bitmap?.let {
             val sampled = sampleFaceSkinColor(it, rig)
             skinColor = sampled
@@ -258,6 +264,7 @@ class AvatarCharacterView @JvmOverloads constructor(
 
     fun applyCustomizationPreview(custom: CharacterCustomization) {
         customization = custom
+        humanMotionProfile = UniversalHumanMotionController.profileForTemplate(activeTemplate?.copy(customization = custom), rig)
         updateLayoutBounds(width, height)
         invalidate()
     }
@@ -280,6 +287,7 @@ class AvatarCharacterView @JvmOverloads constructor(
                 } else {
                     AvatarPositionController.sanitizeRig(template.effectiveRig)
                 }
+                val resolvedProfile = UniversalHumanMotionController.profileForTemplate(template, resolvedRig)
                 val sampled = sampleFaceSkinColor(loaded, resolvedRig)
                 post {
                     if (loadingKey != expectedKey) return@post
@@ -287,6 +295,7 @@ class AvatarCharacterView @JvmOverloads constructor(
                     bmpW = loaded.width
                     bmpH = loaded.height
                     rig = resolvedRig
+                    humanMotionProfile = resolvedProfile
                     skinColor = sampled
                     skinPaint.color = sampled
                     updateLayoutBounds(width, height)
@@ -395,7 +404,16 @@ class AvatarCharacterView @JvmOverloads constructor(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
-        if (visibility == VISIBLE && isAttached && !isAnimPaused) {
+        if (visibility == VISIBLE && windowVisibility == VISIBLE && isAttached && !isAnimPaused) {
+            startLoop()
+        } else {
+            stopLoop()
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && this.visibility == VISIBLE && isAttached && !isAnimPaused) {
             startLoop()
         } else {
             stopLoop()
@@ -418,12 +436,12 @@ class AvatarCharacterView @JvmOverloads constructor(
     }
 
     override fun doFrame(frameTimeNanos: Long) {
-        if (!choreographerPosted || !isAttached || isAnimPaused || visibility != VISIBLE) {
+        if (!choreographerPosted || !isAttached || isAnimPaused || visibility != VISIBLE || windowVisibility != VISIBLE) {
             choreographerPosted = false
             return
         }
         val isActive = state != AvatarState.IDLE || blinkStartMs != 0L || mouthOpen > 0.004f || smoothAmp > 0.004f || showCalibrationOverlay
-        if (!isActive || isLowRamDevice) {
+        if (!isActive && isLowRamDevice) {
             idleThrottleToggle = !idleThrottleToggle
             if (idleThrottleToggle) {
                 Choreographer.getInstance().postFrameCallback(this)
@@ -649,31 +667,35 @@ class AvatarCharacterView @JvmOverloads constructor(
             gazeY = 0f
         }
 
-        // 5. Head & body kinematics
+        // 5. Biomechanical natural human kinematics (replaces unnatural wobbling/shaking/stretching)
         val stateScale = when (state) {
             AvatarState.SPEAKING -> customization.speakingIntensity
             AvatarState.LISTENING -> customization.listeningIntensity
             AvatarState.THINKING -> 1f
             AvatarState.IDLE -> customization.idleIntensity
-        }.coerceIn(0f, 1.6f)
+        }.coerceIn(0f, 1.5f)
 
-        val tgtTilt = stateScale * when (state) {
-            AvatarState.SPEAKING -> 1.6f * sin(t * 2.1f) + 2.0f * smoothBass * sin(t * 5.2f)
-            AvatarState.LISTENING -> 2.4f * sin(t * 0.75f) + 1.4f
-            AvatarState.THINKING -> -2.8f + 1.0f * sin(t * 1.2f)
-            AvatarState.IDLE -> 1.55f * sin(t * 0.62f) + 0.55f * sin(t * 1.13f)
+        val motionMode = when (state) {
+            AvatarState.SPEAKING -> UniversalHumanMotionController.MotionMode.SPEAKING
+            AvatarState.LISTENING -> UniversalHumanMotionController.MotionMode.LISTENING
+            AvatarState.THINKING -> UniversalHumanMotionController.MotionMode.THINKING
+            AvatarState.IDLE -> UniversalHumanMotionController.MotionMode.IDLE
         }
-        val tgtShiftX = stateScale * when (state) {
-            AvatarState.SPEAKING -> (0.95f * sin(t * 1.45f) + 0.75f * smoothMid * sin(t * 3.8f)) * (layoutW * 0.0032f)
-            AvatarState.LISTENING -> 0.75f * sin(t * 0.75f) * (layoutW * 0.0028f)
-            else -> (0.85f * sin(t * 0.58f) + 0.35f * sin(t * 1.07f)) * (layoutW * 0.0032f)
-        }
-        val breathPhase = sin(t * (if (isSpeaking) 1.85f else 1.38f))
-        val tgtShiftY = stateScale * (breathPhase * (if (isSpeaking) 1.65f else 1.35f) - (if (isSpeaking) smoothBass * 2.3f else 0f)) * (layoutH * 0.0012f)
 
-        headTiltDeg += (tgtTilt - headTiltDeg) * min(1f, rawDt * 7.5f)
-        headShiftX += (tgtShiftX - headShiftX) * min(1f, rawDt * 7.5f)
-        headShiftY += (tgtShiftY - headShiftY) * min(1f, rawDt * 7.5f)
+        UniversalHumanMotionController.sampleKinematics(
+            timeSec = t,
+            mode = motionMode,
+            profile = humanMotionProfile,
+            stateIntensity = stateScale,
+            speechSmoothAmp = smoothAmp,
+            speechSmoothBass = smoothBass,
+            out = motionSample
+        )
+
+        val headDamp = min(1f, rawDt * 4.8f)
+        headTiltDeg += (motionSample.targetHeadTiltDeg - headTiltDeg) * headDamp
+        headShiftX += ((motionSample.targetHeadShiftXNorm * layoutW) - headShiftX) * headDamp
+        headShiftY += ((motionSample.targetHeadShiftYNorm * layoutH) - headShiftY) * headDamp
 
         // 6. Advance floating sparkle particles
         if (customization.particlesEnabled && !isLowRamDevice) {
@@ -687,53 +709,63 @@ class AvatarCharacterView @JvmOverloads constructor(
             }
         }
 
-        // 7. Deform mesh vertices if bitmap sprite drawing active
+        // 7. Deform mesh vertices cleanly if bitmap sprite drawing active
         if (spriteDrawingEnabled) {
-            deformMesh(t, breathPhase, stateScale)
+            deformMesh()
         }
     }
 
-    private fun deformMesh(t: Float, breathPhase: Float, stateScale: Float) {
+    private fun deformMesh() {
         if (layoutW <= 0f || layoutH <= 0f) return
         val w = layoutW
         val h = layoutH
         val spineX = rig.spineX
         val neckY = rig.neckY
+        val profile = humanMotionProfile
         val pivotX = layoutLeft + spineX * w
         val pivotY = layoutTop + neckY * h
         val rad = headTiltDeg * (PI.toFloat() / 180f)
         val cosR = cos(rad)
         val sinR = sin(rad)
 
-        val speakBoost = (if (state == AvatarState.SPEAKING) 1f + smoothAmp * 0.45f else 1f) * stateScale
-        val hairOn = capabilities.supportsHairPhysics && customization.hairPhysicsEnabled
-        val clothOn = capabilities.supportsClothPhysics && customization.clothPhysicsEnabled
-        // Natural standing breeze gust so hair/mane & clothes sway organically even when standing idle
-        val windGust = (0.78f + 0.34f * sin(t * 0.48f) + 0.16f * cos(t * 0.93f))
+        val weightShiftPx = motionSample.weightShiftNorm * w
+        val chestLiftPx = motionSample.chestLiftNorm * h
+        val shoulderLiftPx = motionSample.shoulderLiftNorm * h
+        val armRelaxPx = motionSample.armRelaxNorm * w
+        val breezeFactor = motionSample.laminarBreezeFactor
 
         var idx = 0
         for (r in 0..MESH_ROWS) {
             val fy = r.toFloat() / MESH_ROWS
-            val footPin = 1f - smoothStep(0.86f, 0.96f, fy)
-            val headWeight = 1f - smoothStep(neckY - 0.02f, neckY + 0.025f, fy)
-            val upperBodyWeight = smoothStep(neckY - 0.02f, neckY + 0.055f, fy) * (1f - smoothStep(0.68f, 0.90f, fy)) * footPin
-            val hairWeightY = smoothStep(0.010f, 0.048f, fy) * (1f - smoothStep(neckY + 0.02f, neckY + 0.095f, fy))
-            val coatWeightY = smoothStep(neckY - 0.02f, neckY + 0.055f, fy) * footPin
-            val coatLengthFactor = 0.32f + 0.68f * smoothStep(neckY, 0.80f, fy)
+            val footPin = 1f - smoothStep(profile.anchorFootBottomNorm - 0.14f, profile.anchorFootBottomNorm, fy)
+
+            // Smooth anatomical weight masks (no sharp creases, no liquid waves)
+            val headWeight = 1f - smoothStep(neckY - 0.025f, neckY + 0.032f, fy)
+            val chestWeightY = smoothStep(neckY - 0.01f, neckY + 0.055f, fy) *
+                (1f - smoothStep(neckY + 0.26f, neckY + 0.44f, fy)) * footPin
+            val shoulderWeightY = smoothStep(neckY - 0.01f, neckY + 0.045f, fy) *
+                (1f - smoothStep(neckY + 0.10f, neckY + 0.20f, fy)) * footPin
+            val armWeightY = smoothStep(neckY + 0.12f, neckY + 0.24f, fy) *
+                (1f - smoothStep(neckY + 0.42f, neckY + 0.62f, fy)) * footPin
+
+            val hairTipY = smoothStep(0.03f, neckY + 0.06f, fy) *
+                (1f - smoothStep(neckY + 0.08f, neckY + 0.18f, fy))
+            val clothHemY = smoothStep(neckY + 0.14f, neckY + 0.34f, fy) * footPin
+
+            // Monotonic standing weight shift from anchored feet upward
+            val rowWeightShiftX = weightShiftPx * (1f - fy * 0.88f) * footPin
 
             for (c in 0..MESH_COLS) {
                 val fx = c.toFloat() / MESH_COLS
                 val bx = baseVerts[idx]
                 val by = baseVerts[idx + 1]
+                val distFromSpine = abs(fx - spineX)
+                val side = if (fx < spineX) -1f else 1f
 
-                var dx = 0f
+                var dx = rowWeightShiftX
                 var dy = 0f
 
-                // Natural standing weight-shift & posture sway anchored cleanly at the shoes
-                val stanceSway = (sin(t * 0.70f) * 0.70f + sin(t * 1.16f) * 0.30f) *
-                    (w * 0.0052f) * (1f - fy * 0.85f) * footPin * stateScale
-                dx += stanceSway
-
+                // 1. Rigid cervical head poise rotation around neck pivot
                 if (headWeight > 0.001f) {
                     val rx = bx - pivotX
                     val ry = by - pivotY
@@ -743,37 +775,31 @@ class AvatarCharacterView @JvmOverloads constructor(
                     dy += rotDy * headWeight
                 }
 
-                if (upperBodyWeight > 0.001f) {
-                    val distFromSpine = fx - spineX
-                    val swayX = sin(t * 0.85f) * (w * 0.0052f) * speakBoost
-                    val chestExpandX = distFromSpine * breathPhase * (w * 0.0078f) * stateScale
-                    val shoulderLiftY = -breathPhase * (h * 0.0026f) * (if (state == AvatarState.SPEAKING) 1.25f else 1f) * stateScale
-                    dx += (swayX + chestExpandX) * upperBodyWeight
-                    dy += shoulderLiftY * upperBodyWeight
+                // 2. Natural upper chest & gentle bilateral shoulder inhale rise (zero horizontal rubber stretching)
+                if (chestWeightY > 0.001f) {
+                    val coreChestMask = 1f - smoothStep(0.08f, 0.22f, distFromSpine)
+                    dy += chestLiftPx * chestWeightY * coreChestMask
+                }
+                if (shoulderWeightY > 0.001f) {
+                    val shoulderBandMask = smoothStep(0.04f, 0.11f, distFromSpine) * (1f - smoothStep(0.22f, 0.34f, distFromSpine))
+                    dy += shoulderLiftPx * shoulderWeightY * shoulderBandMask
                 }
 
-                if (hairOn && hairWeightY > 0.001f) {
-                    val faceDist = abs(fx - spineX)
-                    val hairEdge = smoothStep(0.036f, 0.115f, faceDist)
-                    if (hairEdge > 0.001f) {
-                        val tipBoost = 0.45f + 0.55f * smoothStep(0.05f, neckY + 0.04f, fy)
-                        val breeze = (sin(t * 1.48f + fy * 11.5f + fx * 4.2f) * 0.68f +
-                            sin(t * 2.55f + fy * 17.0f) * 0.32f) * speakBoost * windGust
-                        dx += breeze * (w * 0.0135f) * hairWeightY * hairEdge * tipBoost
-                        dy += cos(t * 1.35f + fx * 8f) * (h * 0.0024f) * hairWeightY * hairEdge * windGust
-                    }
+                // 3. Minimal arm hang settle synchronized softly with breath (only where structure has outer arms)
+                if (profile.armRelaxPendulumNorm > 0f && armWeightY > 0.001f) {
+                    val armMask = smoothStep(0.14f, 0.23f, distFromSpine)
+                    dx += armRelaxPx * side * armWeightY * armMask
                 }
 
-                if (clothOn && coatWeightY > 0.001f) {
-                    val distFromSpine = abs(fx - spineX)
-                    val side = if (fx < spineX) -1f else 1f
-                    val fabricEdge = smoothStep(0.065f, 0.21f, distFromSpine)
-                    if (fabricEdge > 0.001f) {
-                        val wave = (sin(t * 1.24f + fy * 5.6f + fx * 3.8f) * 0.68f +
-                            sin(t * 2.12f + fy * 9.2f - side * 0.7f) * 0.32f) * windGust
-                        dx += wave * (w * 0.021f) * coatWeightY * coatLengthFactor * fabricEdge * speakBoost
-                        dy += sin(t * 1.12f + fx * 9.0f + fy * 3.0f) * (h * 0.0040f) * coatWeightY * fabricEdge * windGust
-                    }
+                // 4. Coherent laminar hair/cloth tip drape (zero spatial sine ripples / zero jelly effect)
+                if (profile.supportsHairFlow && hairTipY > 0.001f) {
+                    val outerHairMask = smoothStep(0.06f, 0.16f, distFromSpine)
+                    dx += breezeFactor * (profile.hairTipSwayMaxNorm * w) * hairTipY * outerHairMask
+                }
+                if (profile.supportsClothDrape && clothHemY > 0.001f) {
+                    val hemMask = smoothStep(0.10f, 0.24f, distFromSpine)
+                    val hemLen = 0.25f + 0.75f * smoothStep(neckY + 0.20f, 0.84f, fy)
+                    dx += breezeFactor * (profile.clothHemSwayMaxNorm * w) * clothHemY * hemMask * hemLen
                 }
 
                 drawVerts[idx] = bx + dx
