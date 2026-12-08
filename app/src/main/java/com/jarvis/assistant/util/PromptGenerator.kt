@@ -44,17 +44,17 @@ object PromptGenerator {
             effectiveLanguage.equals("Hinglish", ignoreCase = true)
         val languageInstruction = if (isHindiPrimary) {
             """
-[STRICT SPOKEN LANGUAGE MANDATE - HINGLISH (ROMAN SCRIPT) PRIMARY]:
+[STRICT SPOKEN LANGUAGE MANDATE - $effectiveLanguage ONLY]:
 - Primary conversational language is Hindi written STRICTLY in English/Roman letters (Hinglish), e.g., "Boss, aap kya karna chahte hain?", "Raihan Sir, main aapki madad kar sakti hoon."
 - DO NOT output Hindi in Devanagari script (अ आ इ क ख ग... STRICTLY FORBIDDEN!). Write all Hindi words naturally using English letters.
-- Support Bengali and English cleanly whenever the user explicitly communicates or asks in Bengali or English; otherwise keep replies naturally in Hinglish.
+- ALWAYS reply cleanly in natural, fluent $effectiveLanguage (in Roman/English letters), and support Bengali or English cleanly whenever the user explicitly communicates or asks in Bengali or English.
 - Avoid stiff, robotic phrasing—talk like a natural, expressive human companion.
             """.trimIndent()
         } else {
             """
-[STRICT SPOKEN LANGUAGE MANDATE - $effectiveLanguage]:
-- Primary active preference is $effectiveLanguage. Converse warmly and fluently in $effectiveLanguage.
-- When speaking Hindi/Hinglish, always write in English/Roman letters (never Devanagari script).
+[STRICT SPOKEN LANGUAGE MANDATE - $effectiveLanguage ONLY]:
+- Primary active preference is $effectiveLanguage. ALWAYS reply cleanly in natural, fluent $effectiveLanguage.
+- When speaking Hindi/Hinglish, write strictly in English/Roman letters (never Devanagari script).
 - Support Bengali and English cleanly when the user explicitly speaks or writes in those languages.
             """.trimIndent()
         }
