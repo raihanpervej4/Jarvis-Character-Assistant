@@ -954,6 +954,30 @@ class GeminiLiveWebSocket(
                             })
                         })
 
+                        // 28. smart_shopping_research
+                        put(JSONObject().apply {
+                            put("name", "smart_shopping_research")
+                            put("description", "Automatically searches real authorized e-commerce platforms (Amazon India, Flipkart, Croma, Myntra, Reliance Digital, official brand stores) using live search grounding. Compares prices, specs, ratings, reviews, seller reliability, identifies Best Overall and Best Value for Money, and returns verified direct product links. ALWAYS call this automatically whenever the user asks to find, compare, recommend, check price/reviews, or buy any product in Hindi, Bengali, or English.")
+                            put("parameters", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("query", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Clean product search or comparison query (e.g. 'best 5G phone under 20000' or 'iPhone 15 vs Galaxy S24').")
+                                    })
+                                    put("max_budget_inr", JSONObject().apply {
+                                        put("type", "INTEGER")
+                                        put("description", "Optional maximum budget in INR if mentioned by user.")
+                                    })
+                                    put("platform", JSONObject().apply {
+                                        put("type", "STRING")
+                                        put("description", "Optional target e-commerce store if specified (Amazon, Flipkart, Croma, Myntra).")
+                                    })
+                                })
+                                put("required", JSONArray().put("query"))
+                            })
+                        })
+
 
                     })
                 }))

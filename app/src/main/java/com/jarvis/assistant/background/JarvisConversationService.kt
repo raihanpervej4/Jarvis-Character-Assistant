@@ -2735,6 +2735,74 @@ class JarvisConversationService : Service() {
                         result.put("result", searchExtracted)
                     }
 
+                    "smart_shopping_research" -> {
+                        val rawQuery = args.optString("query", "").trim()
+                        val maxBudget = if (args.has("max_budget_inr")) args.optInt("max_budget_inr", 0).takeIf { it > 0 } else null
+                        val platformHint = args.optString("platform", "").trim()
+                        val parsedQuery = com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect(rawQuery)
+                            ?: com.jarvis.assistant.nexus.shopping.ShoppingQuery(
+                                rawQuery = rawQuery,
+                                productQuery = rawQuery,
+                                maxBudgetInr = maxBudget,
+                                requestedPlatforms = if (platformHint.isNotBlank()) listOf(platformHint) else emptyList(),
+                                detectedLanguage = com.jarvis.assistant.nexus.brain.NexusIntentAnalyzer.detectInputLanguage(rawQuery)
+                            )
+                        val effectiveQuery = parsedQuery.copy(
+                            maxBudgetInr = maxBudget ?: parsedQuery.maxBudgetInr
+                        )
+                        val res = com.jarvis.assistant.nexus.shopping.SmartShoppingResearchEngine.research(
+                            query = effectiveQuery,
+                            geminiApiKey = preferences.apiKey,
+                            outputLanguage = preferences.language.ifBlank { "Hindi" }
+                        )
+                        result.put("success", res.success)
+                        result.put("sources_used", org.json.JSONArray(res.sourcesUsed))
+                        res.bestOverall?.let { b ->
+                            result.put("best_overall", JSONObject().apply {
+                                put("title", b.title)
+                                put("platform", b.platform)
+                                put("price", b.priceDisplay)
+                                if (b.rating != null) put("rating", b.rating)
+                                put("seller_reliability", b.sellerReliabilityTier.label)
+                                put("url", b.verifiedUrl)
+                            })
+                        }
+                        res.bestValueForMoney?.let { v ->
+                            result.put("best_value", JSONObject().apply {
+                                put("title", v.title)
+                                put("platform", v.platform)
+                                put("price", v.priceDisplay)
+                                if (v.rating != null) put("rating", v.rating)
+                                put("seller_reliability", v.sellerReliabilityTier.label)
+                                put("url", v.verifiedUrl)
+                            })
+                        }
+                        result.put("candidates", org.json.JSONArray().apply {
+                            res.candidates.take(5).forEach { c ->
+                                put(JSONObject().apply {
+                                    put("title", c.title)
+                                    put("platform", c.platform)
+                                    put("price", c.priceDisplay)
+                                    if (c.rating != null) put("rating", c.rating)
+                                    if (c.reviewCount != null) put("reviews", c.reviewCount)
+                                    put("seller_trust", c.sellerReliabilityTier.label)
+                                    put("url", c.verifiedUrl)
+                                })
+                            }
+                        })
+                        if (res.groundedAnalysis.isNotBlank()) {
+                            result.put("grounded_analysis", res.groundedAnalysis)
+                        }
+                        if (!res.success) {
+                            result.put("error", res.errorMessage ?: "No verified live shopping results available.")
+                        } else {
+                            // Surface direct clickable product links cleanly inside existing Chat history
+                            val formattedChatCard = com.jarvis.assistant.nexus.shopping.ShoppingProductEvaluator
+                                .formatUserReply(res, preferences.language.ifBlank { "Hindi" })
+                            app.chatRepository.addTurn("Shopping: $rawQuery", formattedChatCard)
+                        }
+                    }
+
                     "sing_stage_song" -> {
                         val action = args.optString("action", "play").trim().lowercase()
                         val rawTrack = args.optString("track", "").trim().lowercase()

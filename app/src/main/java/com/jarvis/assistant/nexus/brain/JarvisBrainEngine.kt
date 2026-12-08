@@ -278,6 +278,34 @@ class JarvisBrainEngine(
             }
         }
 
+        // E2. Native Smart Shopping Intelligence (auto-activated, no UI/mode required)
+        val shoppingQuery = com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect(cleanInput)
+        if (shoppingQuery != null) {
+            val shopResult = com.jarvis.assistant.nexus.shopping.SmartShoppingResearchEngine.research(
+                query = shoppingQuery,
+                geminiApiKey = if (allowRemoteGemini) preferences.apiKey else "",
+                outputLanguage = activeLang
+            )
+            if (shopResult.success) {
+                memoryEngine.saveStructuredMemory(
+                    rawFact = "Shopping research interest: ${shoppingQuery.productQuery}",
+                    category = MemoryEntity.CATEGORY_PREFERENCES,
+                    retentionPolicy = MemoryEntity.RETENTION_EXPIRABLE_30D,
+                    importanceScore = 5,
+                    userConfirmed = true
+                )
+            }
+            val formattedReply = com.jarvis.assistant.nexus.shopping.ShoppingProductEvaluator
+                .formatUserReply(shopResult, activeLang)
+            HumanBehaviourEngine.recordAssistantReply(formattedReply)
+            return@withContext BrainExecutionResult(
+                handledLocally = true,
+                replyText = formattedReply,
+                usedOfflineMemoryFallback = !shopResult.success,
+                analysis = analysis
+            )
+        }
+
         // F. Remote Gemini Reasoning grounded in Memory Engine context
         if (allowRemoteGemini && preferences.apiKey.isNotBlank()) {
             val nexusContext = memoryEngine.buildNexusPromptContext(cleanInput)

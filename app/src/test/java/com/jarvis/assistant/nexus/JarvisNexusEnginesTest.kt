@@ -230,4 +230,55 @@ class JarvisNexusEnginesTest {
         val item = (res as com.jarvis.assistant.audio.VoiceSwitcherManager.TargetResolution.ElevenLabsPreset).item
         assertTrue(item.name.startsWith("Sukuna", ignoreCase = true))
     }
+
+    @Test
+    fun smartShoppingDetector_recognizesMultilingualQueriesAndIgnoresCommands() {
+        val hiQuery = com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect("20000 ke andar best 5G phone batao Amazon pe")
+        assertNotNull(hiQuery)
+        assertEquals(20000, hiQuery?.maxBudgetInr)
+        assertTrue(hiQuery?.requestedPlatforms?.contains("Amazon India") == true)
+
+        val bnQuery = com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect("amar jonno 3000 takar moddhe smartwatch recommend koro")
+        assertNotNull(bnQuery)
+        assertEquals(3000, bnQuery?.maxBudgetInr)
+
+        val enCompare = com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect("Compare iPhone 15 vs Samsung S24 price and reviews")
+        assertNotNull(enCompare)
+        assertTrue(enCompare?.isComparison == true)
+
+        assertNull(com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect("turn on flashlight"))
+        assertNull(com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect("Sheru bhai er song lagao"))
+    }
+
+    @Test
+    fun shoppingEvaluator_selectsBestOverallAndBestValueFromRealCandidates() {
+        val q = com.jarvis.assistant.nexus.shopping.SmartShoppingIntentDetector.detect("best phone under 25000")!!
+        val c1 = com.jarvis.assistant.nexus.shopping.ShoppingCandidate(
+            title = "Phone Alpha 5G",
+            platform = "Amazon India",
+            priceInr = 24999,
+            priceDisplay = "₹24,999",
+            rating = 4.6,
+            reviewCount = 1200,
+            sellerReliabilityTier = com.jarvis.assistant.nexus.shopping.SellerReliabilityTier.VERIFIED_MARKETPLACE,
+            verifiedUrl = "https://www.amazon.in/dp/B000001"
+        )
+        val c2 = com.jarvis.assistant.nexus.shopping.ShoppingCandidate(
+            title = "Phone Budget 5G",
+            platform = "Flipkart",
+            priceInr = 16999,
+            priceDisplay = "₹16,999",
+            rating = 4.4,
+            reviewCount = 450,
+            sellerReliabilityTier = com.jarvis.assistant.nexus.shopping.SellerReliabilityTier.VERIFIED_MARKETPLACE,
+            verifiedUrl = "https://www.flipkart.com/p/itm002"
+        )
+        val evaluated = com.jarvis.assistant.nexus.shopping.ShoppingProductEvaluator.evaluateCandidates(q, listOf(c1, c2))
+        assertTrue(evaluated.success)
+        assertEquals("Phone Alpha 5G", evaluated.bestOverall?.title)
+        assertNotNull(evaluated.bestValueForMoney)
+
+        val emptyEval = com.jarvis.assistant.nexus.shopping.ShoppingProductEvaluator.evaluateCandidates(q, emptyList())
+        assertFalse("Must never generate fake products when real sources return empty", emptyEval.success)
+    }
 }

@@ -3,6 +3,7 @@ package com.jarvis.assistant.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.text.util.Linkify
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -62,6 +63,7 @@ class JarvisChatAdapter(
             if (turn.jarvisResponse.isNotBlank()) {
                 binding.layoutAssistantContainer.visibility = View.VISIBLE
                 binding.tvAssistantMessage.text = turn.jarvisResponse
+                Linkify.addLinks(binding.tvAssistantMessage, Linkify.WEB_URLS)
 
                 binding.btnAssistantCopy.setOnClickListener {
                     copyToClipboard(context, "Jarvis response", turn.jarvisResponse)
