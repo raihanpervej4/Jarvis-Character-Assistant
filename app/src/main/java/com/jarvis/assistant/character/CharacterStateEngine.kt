@@ -110,7 +110,10 @@ object CharacterStateEngine {
 
     fun onPcmAudioFrame(freq: AudioFrequencyData) {
         if (!lipSyncEnabled || freq.amplitude <= 0.015f) {
-            if (!isSpeakingAudioActive) _visemeFrame.value = VisemeFrame()
+            _visemeFrame.value = VisemeFrame()
+            if (freq.amplitude <= 0.005f) {
+                isSpeakingAudioActive = false
+            }
             return
         }
         isSpeakingAudioActive = true

@@ -140,7 +140,10 @@ data class CharacterCustomization(
     val lipSyncEnabled: Boolean = true,
     val auraColorHex: String = "#6366F1",
     val auraIntensity: Float = 0.85f,
-    val particlesEnabled: Boolean = true
+    val particlesEnabled: Boolean = true,
+    val calibratedRig: CharacterRigConfig? = null,
+    val calibratedImageKey: String = "",
+    val calibrationSource: String = "" // "", "auto", "manual"
 )
 
 data class CharacterTemplate(
@@ -157,6 +160,9 @@ data class CharacterTemplate(
     val customization: CharacterCustomization = CharacterCustomization(auraColorHex = defaultAuraColorHex),
     val validationWarnings: List<String> = emptyList()
 ) {
+    val effectiveRig: CharacterRigConfig
+        get() = customization.calibratedRig ?: rig
+
     val effectiveName: String
         get() = customization.customName.trim().ifBlank { defaultName }
 

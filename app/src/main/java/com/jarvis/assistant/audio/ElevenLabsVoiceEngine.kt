@@ -557,6 +557,34 @@ object ElevenLabsVoiceEngine {
         }
     }
 
+    fun pausePlayback() {
+        synchronized(playerLock) {
+            runCatching {
+                activePlayer?.let { p ->
+                    if (p.isPlaying) p.pause()
+                }
+            }
+        }
+        CharacterStateEngine.onSpeechAudioStopped()
+    }
+
+    fun resumePlayback() {
+        val resumed = synchronized(playerLock) {
+            runCatching {
+                val p = activePlayer ?: return@runCatching false
+                if (!p.isPlaying) {
+                    p.start()
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
+        if (resumed) {
+            CharacterStateEngine.onSpeechAudioStarted()
+        }
+    }
+
     fun stopPlayback() {
         var latchToRelease: CountDownLatch?
         synchronized(playerLock) {

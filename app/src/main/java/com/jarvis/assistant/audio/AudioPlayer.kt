@@ -77,9 +77,30 @@ class AudioPlayer(
     }
 
     private val isTurnComplete = AtomicBoolean(false)
+    private val isPausedByCaller = AtomicBoolean(false)
 
     fun notifyTurnComplete() {
         isTurnComplete.set(true)
+    }
+
+    fun pausePlayback() {
+        isPausedByCaller.set(true)
+        synchronized(trackLock) {
+            runCatching {
+                audioTrack?.takeIf { it.state == AudioTrack.STATE_INITIALIZED && it.playState == AudioTrack.PLAYSTATE_PLAYING }?.pause()
+            }
+        }
+        onPlaybackAmplitude(0f)
+        onPlaybackFrequency?.invoke(AudioFrequencyData())
+    }
+
+    fun resumePlayback() {
+        isPausedByCaller.set(false)
+        synchronized(trackLock) {
+            runCatching {
+                audioTrack?.takeIf { it.state == AudioTrack.STATE_INITIALIZED && isPlayingState.get() }?.play()
+            }
+        }
     }
 
     fun start() {
@@ -96,6 +117,11 @@ class AudioPlayer(
 
             while (isRunning.get()) {
                 try {
+                    if (isPausedByCaller.get()) {
+                        Thread.sleep(25)
+                        continue
+                    }
+
                     if (!isPlayingState.get()) {
                         val firstChunk = audioQueue.poll(25, TimeUnit.MILLISECONDS)
                         if (firstChunk != null && firstChunk.isNotEmpty()) {
@@ -146,15 +172,15 @@ class AudioPlayer(
                         }
 
                         // Wait until the hardware AudioTrack playback head catches up to the last written audio
-                        val hwDrained = head >= (totalFramesWritten - SUBFRAME_FRAMES) || stalledHeadCycles >= 18
-                        val shouldFinish = ((isTurnComplete.get() && silenceCounter >= 8) || silenceCounter >= 45) && hwDrained
+                        val hwDrained = head >= (totalFramesWritten - SUBFRAME_FRAMES) || stalledHeadCycles >= 10
+                        val shouldFinish = ((isTurnComplete.get() && silenceCounter >= 4) || silenceCounter >= 35) && hwDrained
 
                         if (shouldFinish && isPlayingState.get()) {
                             isPlayingState.set(false)
                             frameMetrics.clear()
-                            onPlaybackStateChanged(false)
                             onPlaybackAmplitude(0f)
                             onPlaybackFrequency?.invoke(AudioFrequencyData())
+                            onPlaybackStateChanged(false)
                         }
                     }
                 } catch (e: InterruptedException) {

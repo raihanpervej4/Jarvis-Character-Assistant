@@ -12,10 +12,12 @@ import android.view.TextureView
 import android.view.View
 import android.widget.FrameLayout
 import com.jarvis.assistant.audio.AudioFrequencyData
+import com.jarvis.assistant.character.AvatarPositionController
 import com.jarvis.assistant.character.CharacterCustomization
 import com.jarvis.assistant.character.CharacterEngineState
 import com.jarvis.assistant.character.CharacterExpression
 import com.jarvis.assistant.character.CharacterRenderFormat
+import com.jarvis.assistant.character.CharacterRigConfig
 import com.jarvis.assistant.character.CharacterSourceType
 import com.jarvis.assistant.character.CharacterTemplate
 import com.jarvis.assistant.character.VisemeFrame
@@ -163,6 +165,18 @@ class LiveCharacterStageView @JvmOverloads constructor(
             }
         }
     }
+
+    fun setManualCalibrationOverlay(enabled: Boolean) {
+        avatarView.setManualCalibrationOverlay(enabled)
+    }
+
+    fun previewCalibratedRig(rig: CharacterRigConfig) {
+        avatarView.previewCalibratedRig(rig)
+    }
+
+    fun getLayoutMetrics(): AvatarPositionController.LayoutMetrics? = avatarView.getCurrentLayoutMetrics()
+
+    fun getCurrentTemplate(): CharacterTemplate? = currentTemplate
 
     private fun startRawVideoPlayback(rawResId: Int, seekMs: Int = 0) {
         releaseMediaPlayer()

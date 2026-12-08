@@ -86,14 +86,13 @@ class HomeFragment : Fragment() {
             (activity as? MainActivity)?.selectTab(MainActivity.TAB_SETTINGS)
         }
 
-        // Character Stage Tap & Long-Press
-        binding.avatarCharacterView.setOnClickListener {
-            (activity as? MainActivity)?.handleMicOrOrbClick()
-        }
-        binding.avatarCharacterView.setOnLongClickListener {
-            (activity as? MainActivity)?.handleHoldMicOrOrb()
-            true
-        }
+        // Character Stage is display-only: never toggle listening/speaking on avatar tap.
+        // Only the explicit control buttons (Mic, Mute, Start/Stop) toggle the assistant.
+        binding.avatarCharacterView.setOnClickListener(null)
+        binding.avatarCharacterView.setOnLongClickListener(null)
+        binding.avatarCharacterView.isClickable = false
+        binding.avatarCharacterView.isLongClickable = false
+        binding.avatarCharacterView.isFocusable = false
 
         // Floating Hey Jarvis Card
         binding.cardHeyJarvis.setOnClickListener {

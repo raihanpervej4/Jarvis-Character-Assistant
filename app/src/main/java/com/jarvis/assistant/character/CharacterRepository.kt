@@ -169,6 +169,19 @@ object CharacterRepository {
                 ?: fileName.substringBeforeLast('.').replace('_', ' ').replace('-', ' ')
                     .ifBlank { "Custom Companion" }
 
+            // Automatically detect face, eyes, and mouth landmarks for THIS uploaded character
+            val analysisBmp = CharacterBitmapLoader.decodeFileForAnalysis(targetImg, maxDimensionPx = 720)
+            val detection = if (analysisBmp != null) {
+                try {
+                    UniversalFaceLandmarkDetector.detectOrCached(analysisBmp, folderName)
+                } finally {
+                    if (!analysisBmp.isRecycled) analysisBmp.recycle()
+                }
+            } else null
+
+            val detectedRig = detection?.rig ?: CharacterRigConfig()
+            val detectedImgKey = detection?.imageSignature ?: ""
+
             val manifest = JSONObject().apply {
                 put("id", folderName)
                 put("name", friendlyName)
@@ -177,25 +190,7 @@ object CharacterRepository {
                 put("preview", targetImg.name)
                 put("sprite", targetImg.name)
                 put("auraColor", "#6366F1")
-                put("rig", JSONObject().apply {
-                    put("spineX", 0.50)
-                    put("neckY", 0.19)
-                    put("eyeLeftX", 0.46)
-                    put("eyeLeftY", 0.13)
-                    put("eyeRightX", 0.54)
-                    put("eyeRightY", 0.13)
-                    put("eyeW", 0.038)
-                    put("eyeH", 0.014)
-                    put("mouthX", 0.50)
-                    put("mouthY", 0.162)
-                    put("mouthW", 0.038)
-                    put("mouthH", 0.013)
-                    put("hasHairPhysics", true)
-                    put("hasClothPhysics", true)
-                    put("hasBlinking", true)
-                    put("hasGaze", true)
-                    put("hasMouthOverlay", true)
-                })
+                put("rig", serializeRigJson(detectedRig))
                 put("capabilities", JSONObject().apply {
                     put("lipSync", true)
                     put("idleAnimation", true)
@@ -212,6 +207,14 @@ object CharacterRepository {
                 })
             }
             File(dir, "character.json").writeText(manifest.toString(2))
+            if (detection != null) {
+                val initialCust = CharacterCustomization(
+                    calibratedRig = detectedRig,
+                    calibratedImageKey = detectedImgKey,
+                    calibrationSource = "auto"
+                )
+                prefs.setCharacterCustomizationJson(folderName, serializeCustomization(initialCust))
+            }
             refreshCatalog(context, prefs)
             _templates.value.firstOrNull { it.id == folderName }
         } catch (_: Exception) {
@@ -398,7 +401,73 @@ object CharacterRepository {
         put("auraColorHex", c.auraColorHex)
         put("auraIntensity", c.auraIntensity.toDouble())
         put("particlesEnabled", c.particlesEnabled)
+        c.calibratedRig?.let { put("calibratedRig", serializeRigJson(it)) }
+        put("calibratedImageKey", c.calibratedImageKey)
+        put("calibrationSource", c.calibrationSource)
     }.toString()
+
+    fun saveManualCalibration(
+        context: Context,
+        characterId: String,
+        rig: CharacterRigConfig,
+        imageKey: String = "",
+        prefs: AppPreferences = JarvisApp.instance.preferences
+    ): CharacterTemplate? {
+        if (_templates.value.isEmpty()) refreshCatalog(context, prefs)
+        val cur = _templates.value.firstOrNull { it.id == characterId } ?: return null
+        val sanitized = AvatarPositionController.sanitizeRig(rig)
+        val updatedCust = cur.customization.copy(
+            calibratedRig = sanitized,
+            calibratedImageKey = imageKey.ifBlank { cur.customization.calibratedImageKey },
+            calibrationSource = "manual"
+        )
+        return saveCustomization(context, characterId, updatedCust, prefs)
+    }
+
+    private fun serializeRigJson(r: CharacterRigConfig): JSONObject = JSONObject().apply {
+        put("spineX", r.spineX.toDouble())
+        put("neckY", r.neckY.toDouble())
+        put("eyeLeftX", r.eyeLeftX.toDouble())
+        put("eyeLeftY", r.eyeLeftY.toDouble())
+        put("eyeRightX", r.eyeRightX.toDouble())
+        put("eyeRightY", r.eyeRightY.toDouble())
+        put("eyeW", r.eyeW.toDouble())
+        put("eyeH", r.eyeH.toDouble())
+        put("mouthX", r.mouthX.toDouble())
+        put("mouthY", r.mouthY.toDouble())
+        put("mouthW", r.mouthW.toDouble())
+        put("mouthH", r.mouthH.toDouble())
+        put("hasHairPhysics", r.hasHairPhysics)
+        put("hasClothPhysics", r.hasClothPhysics)
+        put("hasBlinking", r.hasBlinking)
+        put("hasGaze", r.hasGaze)
+        put("hasMouthOverlay", r.hasMouthOverlay)
+    }
+
+    private fun deserializeRigJson(o: JSONObject?): CharacterRigConfig? {
+        if (o == null) return null
+        return AvatarPositionController.sanitizeRig(
+            CharacterRigConfig(
+                spineX = o.optDouble("spineX", 0.50).toFloat(),
+                neckY = o.optDouble("neckY", 0.18).toFloat(),
+                eyeLeftX = o.optDouble("eyeLeftX", 0.465).toFloat(),
+                eyeLeftY = o.optDouble("eyeLeftY", 0.125).toFloat(),
+                eyeRightX = o.optDouble("eyeRightX", 0.535).toFloat(),
+                eyeRightY = o.optDouble("eyeRightY", 0.125).toFloat(),
+                eyeW = o.optDouble("eyeW", 0.038).toFloat(),
+                eyeH = o.optDouble("eyeH", 0.014).toFloat(),
+                mouthX = o.optDouble("mouthX", 0.50).toFloat(),
+                mouthY = o.optDouble("mouthY", 0.155).toFloat(),
+                mouthW = o.optDouble("mouthW", 0.038).toFloat(),
+                mouthH = o.optDouble("mouthH", 0.013).toFloat(),
+                hasHairPhysics = o.optBoolean("hasHairPhysics", true),
+                hasClothPhysics = o.optBoolean("hasClothPhysics", true),
+                hasBlinking = o.optBoolean("hasBlinking", true),
+                hasGaze = o.optBoolean("hasGaze", true),
+                hasMouthOverlay = o.optBoolean("hasMouthOverlay", true)
+            )
+        )
+    }
 
     fun deserializeCustomization(json: String?, defaultAuraColor: String): CharacterCustomization {
         if (json.isNullOrBlank()) return CharacterCustomization(auraColorHex = defaultAuraColor)
@@ -426,7 +495,10 @@ object CharacterRepository {
                 lipSyncEnabled = o.optBoolean("lipSyncEnabled", true),
                 auraColorHex = o.optString("auraColorHex", defaultAuraColor).ifBlank { defaultAuraColor },
                 auraIntensity = o.optDouble("auraIntensity", 0.85).toFloat().coerceIn(0f, 1.5f),
-                particlesEnabled = o.optBoolean("particlesEnabled", true)
+                particlesEnabled = o.optBoolean("particlesEnabled", true),
+                calibratedRig = deserializeRigJson(o.optJSONObject("calibratedRig")),
+                calibratedImageKey = o.optString("calibratedImageKey", ""),
+                calibrationSource = o.optString("calibrationSource", "")
             )
         } catch (_: Exception) {
             CharacterCustomization(auraColorHex = defaultAuraColor)

@@ -1,9 +1,11 @@
 package com.jarvis.assistant.ui.templates
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -13,17 +15,24 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.jarvis.assistant.R
+import com.jarvis.assistant.character.AvatarPositionController
+import com.jarvis.assistant.character.CharacterBitmapLoader
 import com.jarvis.assistant.character.CharacterCustomization
 import com.jarvis.assistant.character.CharacterEngineState
 import com.jarvis.assistant.character.CharacterExpression
 import com.jarvis.assistant.character.CharacterRepository
+import com.jarvis.assistant.character.CharacterRigConfig
 import com.jarvis.assistant.character.CharacterTemplate
+import com.jarvis.assistant.character.UniversalFaceLandmarkDetector
 import com.jarvis.assistant.character.VisemeLipSyncEngine
 import com.jarvis.assistant.databinding.ActivityCharacterEditorBinding
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.max
 import java.io.File
 import java.util.Locale
 
@@ -45,6 +54,7 @@ class CharacterEditorActivity : AppCompatActivity() {
     private lateinit var template: CharacterTemplate
     private lateinit var editing: CharacterCustomization
     private var lipSyncTestJob: Job? = null
+    private var isCalibratingMouth = false
 
     private val changePreviewLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -56,10 +66,31 @@ class CharacterEditorActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
             }
-            editing = editing.copy(customPreviewPath = out.absolutePath)
-            val updatedTemplate = template.copy(customization = editing)
-            binding.stageEditorPreview.setTemplate(updatedTemplate, forceReload = true)
-            Toast.makeText(this, "Preview image updated cleanly.", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val detected = withContext(Dispatchers.IO) {
+                    val bmp = CharacterBitmapLoader.decodeFileForAnalysis(out, 720) ?: return@withContext null
+                    val res = UniversalFaceLandmarkDetector.detectOrCached(bmp, template.id)
+                    res
+                }
+                editing = if (detected != null) {
+                    editing.copy(
+                        customPreviewPath = out.absolutePath,
+                        calibratedRig = detected.rig,
+                        calibratedImageKey = detected.imageSignature,
+                        calibrationSource = detected.sourceMethod
+                    )
+                } else {
+                    editing.copy(customPreviewPath = out.absolutePath)
+                }
+                val updatedTemplate = template.copy(customization = editing)
+                template = updatedTemplate
+                binding.stageEditorPreview.setTemplate(updatedTemplate, forceReload = true)
+                Toast.makeText(
+                    this@CharacterEditorActivity,
+                    if (detected != null) "Image updated & face landmarks auto-detected!" else "Preview image updated cleanly.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         } catch (_: Exception) {
             Toast.makeText(this, "Failed to read image.", Toast.LENGTH_SHORT).show()
         }
@@ -105,6 +136,7 @@ class CharacterEditorActivity : AppCompatActivity() {
 
         binding.groupLipSyncRig.visibility = if (cap.supportsLipSync) View.VISIBLE else View.GONE
         binding.btnTestSpeak.visibility = if (cap.supportsLipSync) View.VISIBLE else View.GONE
+        binding.btnCalibrateMouth.visibility = if (cap.supportsLipSync) View.VISIBLE else View.GONE
         binding.switchBlinking.visibility = if (cap.supportsBlinking) View.VISIBLE else View.GONE
         binding.switchGaze.visibility = if (cap.supportsGaze) View.VISIBLE else View.GONE
         binding.switchHairPhysics.visibility = if (cap.supportsHairPhysics) View.VISIBLE else View.GONE
@@ -206,6 +238,7 @@ class CharacterEditorActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun bindListeners() {
         fun onSeek(bar: SeekBar, onChanged: (Int) -> Unit) {
             bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -296,6 +329,87 @@ class CharacterEditorActivity : AppCompatActivity() {
                 binding.stageEditorPreview.setExpression(editing.preferredExpression)
                 selectStateBtn(binding.btnTestIdle)
             }
+        }
+
+        binding.btnAutoDetectFace.setOnClickListener {
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    val bmp = CharacterBitmapLoader.loadSpriteBitmap(
+                        context = applicationContext,
+                        template = template.copy(customization = editing),
+                        removeWhiteBackground = true,
+                        maxDimensionPx = 720
+                    ) ?: return@withContext null
+                    UniversalFaceLandmarkDetector.detectOrCached(bmp, template.id)
+                }
+                if (res != null) {
+                    editing = editing.copy(
+                        calibratedRig = res.rig,
+                        calibratedImageKey = res.imageSignature,
+                        calibrationSource = res.sourceMethod
+                    )
+                    template = template.copy(customization = editing)
+                    binding.stageEditorPreview.previewCalibratedRig(res.rig)
+                    binding.stageEditorPreview.setManualCalibrationOverlay(true)
+                    isCalibratingMouth = true
+                    binding.btnCalibrateMouth.setBackgroundResource(R.drawable.bg_connector_chip_active)
+                    binding.btnCalibrateMouth.setTextColor(Color.WHITE)
+                    Toast.makeText(
+                        this@CharacterEditorActivity,
+                        "Auto-detected face (${res.sourceMethod}). Tap mouth to fine-tune or Save!",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(this@CharacterEditorActivity, "Could not analyze image pixels.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        binding.btnCalibrateMouth.setOnClickListener {
+            isCalibratingMouth = !isCalibratingMouth
+            binding.stageEditorPreview.setManualCalibrationOverlay(isCalibratingMouth)
+            binding.btnCalibrateMouth.setBackgroundResource(
+                if (isCalibratingMouth) R.drawable.bg_connector_chip_active else R.drawable.bg_connector_chip_idle
+            )
+            binding.btnCalibrateMouth.setTextColor(
+                Color.parseColor(if (isCalibratingMouth) "#FFFFFF" else "#334155")
+            )
+            if (isCalibratingMouth) {
+                Toast.makeText(
+                    this,
+                    "Calibration ON: Tap directly on character's mouth in preview.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        binding.stageEditorPreview.setOnTouchListener { _, event ->
+            if (!isCalibratingMouth) return@setOnTouchListener false
+            if (event.action == MotionEvent.ACTION_UP) {
+                val metrics = binding.stageEditorPreview.getLayoutMetrics() ?: return@setOnTouchListener true
+                val (nx, ny) = AvatarPositionController.screenToImageNorm(event.x, event.y, metrics)
+                val baseRig = editing.calibratedRig ?: template.rig
+                val adjustedRig: CharacterRigConfig = AvatarPositionController.sanitizeRig(
+                    baseRig.copy(
+                        mouthX = nx,
+                        mouthY = ny,
+                        spineX = nx,
+                        neckY = max(baseRig.neckY, ny + 0.03f).coerceIn(0.10f, 0.92f)
+                    )
+                )
+                editing = editing.copy(
+                    calibratedRig = adjustedRig,
+                    calibrationSource = "manual"
+                )
+                template = template.copy(customization = editing)
+                binding.stageEditorPreview.previewCalibratedRig(adjustedRig)
+                Toast.makeText(
+                    this,
+                    "Mouth set (${(nx * 100).toInt()}%, ${(ny * 100).toInt()}%) — Tap Save to apply.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            true
         }
 
         binding.btnResetEditor.setOnClickListener {
