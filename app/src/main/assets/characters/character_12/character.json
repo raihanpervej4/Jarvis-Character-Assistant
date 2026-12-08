@@ -1,0 +1,41 @@
+{
+  "id": "character_12",
+  "name": "Alya Book Whisper",
+  "subtitle": "Isolated Live Video Stage • Background-Free Blinking & Lip-Sync",
+  "format": "animated_video",
+  "preview": "idle.mp4",
+  "idle": "idle.mp4",
+  "auraColor": "#60A5FA",
+  "rig": {
+    "spineX": 0.492,
+    "neckY": 0.480,
+    "eyeLeftX": 0.415,
+    "eyeLeftY": 0.352,
+    "eyeRightX": 0.566,
+    "eyeRightY": 0.352,
+    "eyeW": 0.088,
+    "eyeH": 0.032,
+    "mouthX": 0.490,
+    "mouthY": 0.422,
+    "mouthW": 0.056,
+    "mouthH": 0.018,
+    "hasHairPhysics": false,
+    "hasClothPhysics": false,
+    "hasBlinking": true,
+    "hasGaze": false,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "EXCITED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": false,
+    "soundAssets": false
+  }
+}

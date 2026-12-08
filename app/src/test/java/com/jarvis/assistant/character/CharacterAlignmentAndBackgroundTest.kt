@@ -36,7 +36,7 @@ class CharacterAlignmentAndBackgroundTest {
     }
 
     @Test
-    fun allTwelveCharactersHaveValidDistinctRigsBlinkingAndLipSync() {
+    fun allFifteenCharactersHaveValidDistinctRigsBlinkingAndLipSync() {
         val ids = listOf(
             "myra_default",
             "character_01",
@@ -49,7 +49,10 @@ class CharacterAlignmentAndBackgroundTest {
             "character_08",
             "character_09",
             "character_10",
-            "character_11"
+            "character_11",
+            "character_12",
+            "character_13",
+            "character_14"
         )
         val rigs = ids.map { id ->
             val tpl = parseBundledTemplate(id)
@@ -90,6 +93,15 @@ class CharacterAlignmentAndBackgroundTest {
             val tpl = parseBundledTemplate(id)
             assertEquals("preview.png", tpl.files.previewFile)
             assertEquals("preview.png", tpl.files.spriteFile)
+        }
+
+        for (vidId in listOf("character_06", "character_12", "character_13", "character_14")) {
+            val vidFile = File(resolveCharactersRoot(), "$vidId/idle.mp4")
+            assertTrue("$vidId/idle.mp4 must exist", vidFile.exists() && vidFile.length() > 100_000L)
+            val tpl = parseBundledTemplate(vidId)
+            assertEquals(CharacterRenderFormat.ANIMATED_VIDEO, tpl.renderFormat)
+            assertEquals("idle.mp4", tpl.files.idleFile)
+            assertTrue("$vidId video character must enable lipSync", tpl.capabilities.supportsLipSync)
         }
     }
 

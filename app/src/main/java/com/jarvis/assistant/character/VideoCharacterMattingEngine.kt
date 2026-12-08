@@ -26,8 +26,8 @@ import kotlin.math.min
 object VideoCharacterMattingEngine {
 
     private const val TAG = "VideoMatting"
-    private const val TARGET_FRAME_COUNT = 48
-    private const val MAX_DIM_PX = 520
+    private const val TARGET_FRAME_COUNT = 54
+    private const val MAX_DIM_PX = 500
 
     data class MattedVideoFrame(
         val bitmap: Bitmap,
@@ -48,7 +48,7 @@ object VideoCharacterMattingEngine {
         onPreviewFrameReady: (MattedVideoFrame) -> Unit
     ): MattedClip? {
         val appCtx = context.applicationContext
-        val cacheDir = File(appCtx.cacheDir, "video_matting_v4/${template.id}").apply { mkdirs() }
+        val cacheDir = File(appCtx.cacheDir, "video_matting_v5/${template.id}").apply { mkdirs() }
         val metaFile = File(cacheDir, "frames_meta.txt")
 
         // 1. Fast path: load already-isolated transparent frames from disk cache
@@ -65,12 +65,7 @@ object VideoCharacterMattingEngine {
         if (fileName.isBlank()) return null
 
         val retriever = MediaMetadataRetriever()
-        val segmenter = Segmentation.getClient(
-            SelfieSegmenterOptions.Builder()
-                .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
-                .enableRawSizeMask()
-                .build()
-        )
+        var segmenter: Segmenter? = null
 
         return try {
             if (template.sourceType == CharacterSourceType.ASSET) {
@@ -84,12 +79,13 @@ object VideoCharacterMattingEngine {
             }
 
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()?.coerceIn(1000L, 20_000L) ?: 8_000L
+                ?.toLongOrNull()?.coerceIn(1000L, 40_000L) ?: 8_000L
 
             val framesOut = ArrayList<MattedVideoFrame>(TARGET_FRAME_COUNT)
             val metaLines = ArrayList<String>(TARGET_FRAME_COUNT)
             var refHeadCx = -1f
             var refHeadTopY = -1f
+            var detectedChromaGreen: Boolean? = null
 
             for (i in 0 until TARGET_FRAME_COUNT) {
                 if (isCancelled()) break
@@ -100,7 +96,23 @@ object VideoCharacterMattingEngine {
                 val scaled = scaleDownKeepingAspect(rawFrame, MAX_DIM_PX)
                 if (scaled !== rawFrame && !rawFrame.isRecycled) rawFrame.recycle()
 
-                val matted = segmentSubjectOut(segmenter, scaled)
+                if (detectedChromaGreen == null) {
+                    detectedChromaGreen = isChromaGreenBackdrop(scaled)
+                    if (!detectedChromaGreen) {
+                        segmenter = Segmentation.getClient(
+                            SelfieSegmenterOptions.Builder()
+                                .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
+                                .enableRawSizeMask()
+                                .build()
+                        )
+                    }
+                }
+
+                val matted = if (detectedChromaGreen == true) {
+                    keyChromaGreenFrame(scaled)
+                } else {
+                    segmentSubjectOut(segmenter!!, scaled, suppressRightChibi = (template.id == "character_06"))
+                }
                 if (matted !== scaled && !scaled.isRecycled) scaled.recycle()
 
                 val (headCx, headTopY) = estimateHeadAnchor(matted)
@@ -108,8 +120,10 @@ object VideoCharacterMattingEngine {
                     refHeadCx = headCx
                     refHeadTopY = headTopY
                 }
-                val dx = (headCx - refHeadCx).coerceIn(-0.08f, 0.08f)
-                val dy = (headTopY - refHeadTopY).coerceIn(-0.06f, 0.06f)
+                val rawDx = headCx - refHeadCx
+                val rawDy = headTopY - refHeadTopY
+                val dx = if (abs(rawDx) < 0.008f) 0f else rawDx.coerceIn(-0.08f, 0.08f)
+                val dy = if (abs(rawDy) < 0.008f) 0f else rawDy.coerceIn(-0.06f, 0.06f)
 
                 val outFile = File(cacheDir, "f_%03d.webp".format(i))
                 saveTransparentWebp(matted, outFile)
@@ -126,12 +140,12 @@ object VideoCharacterMattingEngine {
             if (framesOut.size >= 4 && !isCancelled()) {
                 metaFile.writeText(metaLines.joinToString("\n"))
             }
-            if (framesOut.isEmpty()) null else MattedClip(template.id, framesOut, frameIntervalMs = 85L)
+            if (framesOut.isEmpty()) null else MattedClip(template.id, framesOut, frameIntervalMs = 80L)
         } catch (t: Throwable) {
             Log.e(TAG, "Video matting failed for ${template.id}: ${t.message}", t)
             null
         } finally {
-            runCatching { segmenter.close() }
+            runCatching { segmenter?.close() }
             runCatching { retriever.release() }
         }
     }
@@ -168,9 +182,127 @@ object VideoCharacterMattingEngine {
         return Bitmap.createScaledBitmap(src, nw, nh, true)
     }
 
+    private fun isGreenPixel(rgb: Int): Boolean {
+        val r = (rgb ushr 16) and 0xFF
+        val g = (rgb ushr 8) and 0xFF
+        val b = rgb and 0xFF
+        return g >= 115 && (g - max(r, b)) >= 36
+    }
+
+    private fun isPureNeonGreen(rgb: Int): Boolean {
+        val r = (rgb ushr 16) and 0xFF
+        val g = (rgb ushr 8) and 0xFF
+        val b = rgb and 0xFF
+        return g >= 165 && (g - max(r, b)) >= 72
+    }
+
+    private fun isChromaGreenBackdrop(bmp: Bitmap): Boolean {
+        val w = bmp.width
+        val h = bmp.height
+        if (w < 16 || h < 16) return false
+        var hits = 0
+        var total = 0
+        val stepX = max(1, w / 16)
+        val stepY = max(1, h / 16)
+        for (x in 0 until w step stepX) {
+            total += 2
+            if (isGreenPixel(bmp.getPixel(x, 2))) hits++
+            if (isGreenPixel(bmp.getPixel(x, h - 3))) hits++
+        }
+        for (y in 0 until h step stepY) {
+            total += 2
+            if (isGreenPixel(bmp.getPixel(2, y))) hits++
+            if (isGreenPixel(bmp.getPixel(w - 3, y))) hits++
+        }
+        return total > 0 && hits.toFloat() / total.toFloat() >= 0.65f
+    }
+
+    private fun keyChromaGreenFrame(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val total = w * h
+        val pixels = IntArray(total)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        val bg = BooleanArray(total)
+        val queue = IntArray(total)
+        var head = 0
+        var tail = 0
+
+        fun enqueueIfGreen(idx: Int, pureOnly: Boolean) {
+            if (!bg[idx]) {
+                val px = pixels[idx]
+                if (if (pureOnly) isPureNeonGreen(px) else isGreenPixel(px)) {
+                    bg[idx] = true
+                    queue[tail++] = idx
+                }
+            }
+        }
+
+        for (x in 0 until w) {
+            enqueueIfGreen(x, pureOnly = false)
+            enqueueIfGreen((h - 1) * w + x, pureOnly = false)
+        }
+        for (y in 0 until h) {
+            enqueueIfGreen(y * w, pureOnly = false)
+            enqueueIfGreen(y * w + (w - 1), pureOnly = false)
+        }
+        // Clear enclosed green gaps between hair strands / arms / curls
+        for (i in 0 until total) {
+            enqueueIfGreen(i, pureOnly = true)
+        }
+
+        while (head < tail) {
+            val idx = queue[head++]
+            val x = idx % w
+            val y = idx / w
+            if (x > 0) enqueueIfGreen(idx - 1, pureOnly = false)
+            if (x < w - 1) enqueueIfGreen(idx + 1, pureOnly = false)
+            if (y > 0) enqueueIfGreen(idx - w, pureOnly = false)
+            if (y < h - 1) enqueueIfGreen(idx + w, pureOnly = false)
+        }
+
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val i = y * w + x
+                if (bg[i]) {
+                    pixels[i] = 0x00000000
+                    continue
+                }
+                var bgAdj = 0
+                if (x > 0 && bg[i - 1]) bgAdj++
+                if (x < w - 1 && bg[i + 1]) bgAdj++
+                if (y > 0 && bg[i - w]) bgAdj++
+                if (y < h - 1 && bg[i + w]) bgAdj++
+
+                val rgb = pixels[i]
+                var r = (rgb ushr 16) and 0xFF
+                var g = (rgb ushr 8) and 0xFF
+                var b = rgb and 0xFF
+                val maxRB = max(r, b)
+                if (g > maxRB) {
+                    val excess = g - maxRB
+                    if (bgAdj > 0) g = maxRB
+                    else if (excess > 12) g = maxRB + (excess / 4)
+                }
+                val a = when {
+                    bgAdj >= 3 -> 130
+                    bgAdj >= 1 -> 215
+                    else -> 255
+                }
+                pixels[i] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        out.setPixels(pixels, 0, w, 0, 0, w, h)
+        return out
+    }
+
     private fun segmentSubjectOut(
-        segmenter: com.google.mlkit.vision.segmentation.Segmenter,
-        src: Bitmap
+        segmenter: Segmenter,
+        src: Bitmap,
+        suppressRightChibi: Boolean
     ): Bitmap {
         val argb = if (src.config == Bitmap.Config.ARGB_8888) src else src.copy(Bitmap.Config.ARGB_8888, false)
         val latch = CountDownLatch(1)
@@ -211,24 +343,7 @@ object VideoCharacterMattingEngine {
 
             for (x in 0 until w) {
                 val nx = x.toFloat() / w.toFloat()
-                // Suppress secondary far-right background character silhouette if present (x > 0.77, mid-lower half)
-                val suppressSideFigure = nx > 0.77f && (y.toFloat() / h.toFloat()) > 0.30f
-
-                val mx = nx * (mw - 1)
-                val x0 = mx.toInt().coerceIn(0, mw - 1)
-                val x1 = (x0 + 1).coerceAtMost(mw - 1)
-                val wx = mx - x0
-
-                val c00 = rawConf[y0 * mw + x0]
-                val c10 = rawConf[y0 * mw + x1]
-                val c01 = rawConf[y1 * mw + x0]
-                val c11 = rawConf[y1 * mw + x1]
-
-                val top = c00 + (c10 - c00) * wx
-                val bot = c01 + (c11 - c01) * wx
-                var conf = top + (bot - top) * wy
-
-                if (suppressSideFigure) {
+                if (suppressRightChibi && nx > 0.77f && (y.toFloat() / h.toFloat()) > 0.30f) {
                     conf *= 0.15f
                 }
 

@@ -1,0 +1,41 @@
+{
+  "id": "character_13",
+  "name": "Alya Morning Coffee",
+  "subtitle": "Isolated Live Video Stage • Background-Free Blinking & Lip-Sync",
+  "format": "animated_video",
+  "preview": "idle.mp4",
+  "idle": "idle.mp4",
+  "auraColor": "#F59E0B",
+  "rig": {
+    "spineX": 0.492,
+    "neckY": 0.470,
+    "eyeLeftX": 0.404,
+    "eyeLeftY": 0.328,
+    "eyeRightX": 0.576,
+    "eyeRightY": 0.328,
+    "eyeW": 0.090,
+    "eyeH": 0.044,
+    "mouthX": 0.488,
+    "mouthY": 0.408,
+    "mouthW": 0.054,
+    "mouthH": 0.016,
+    "hasHairPhysics": false,
+    "hasClothPhysics": false,
+    "hasBlinking": true,
+    "hasGaze": false,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "EXCITED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": false,
+    "soundAssets": false
+  }
+}

@@ -52,9 +52,14 @@ object CharacterBitmapLoader {
         val isVideoFile = customPath.isBlank() &&
             fileName.substringAfterLast('.', "").lowercase(Locale.ROOT) in setOf("mp4", "webm", "mov")
         if (isVideoFile) {
-            return loadVideoFrame(appCtx, template, fileName, effectiveMax)?.also {
-                memoryCache.put(key, it)
-            }
+            val rawFrame = loadVideoFrame(appCtx, template, fileName, effectiveMax) ?: return null
+            val cleaned = if (removeWhiteBackground && !hasExistingBorderTransparency(rawFrame)) {
+                val cutout = removeUniformBorderBackground(rawFrame)
+                if (cutout !== rawFrame) rawFrame.recycle()
+                cutout
+            } else rawFrame
+            memoryCache.put(key, cleaned)
+            return cleaned
         }
 
         // 2. Check disk cache for processed cutout PNG

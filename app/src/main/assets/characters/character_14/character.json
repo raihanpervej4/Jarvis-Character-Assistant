@@ -1,0 +1,41 @@
+{
+  "id": "character_14",
+  "name": "Elaina Wandering Witch",
+  "subtitle": "Isolated Live Video Stage • Background-Free Blinking & Lip-Sync",
+  "format": "animated_video",
+  "preview": "idle.mp4",
+  "idle": "idle.mp4",
+  "auraColor": "#A855F7",
+  "rig": {
+    "spineX": 0.525,
+    "neckY": 0.640,
+    "eyeLeftX": 0.448,
+    "eyeLeftY": 0.524,
+    "eyeRightX": 0.578,
+    "eyeRightY": 0.526,
+    "eyeW": 0.084,
+    "eyeH": 0.036,
+    "mouthX": 0.516,
+    "mouthY": 0.588,
+    "mouthW": 0.052,
+    "mouthH": 0.015,
+    "hasHairPhysics": false,
+    "hasClothPhysics": false,
+    "hasBlinking": true,
+    "hasGaze": false,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "EXCITED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": false,
+    "soundAssets": false
+  }
+}
