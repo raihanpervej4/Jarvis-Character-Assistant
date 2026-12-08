@@ -5,6 +5,8 @@ import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.media.PlaybackParams
+import android.os.Handler
+import android.os.Looper
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.Surface
@@ -20,6 +22,7 @@ import com.jarvis.assistant.character.CharacterRenderFormat
 import com.jarvis.assistant.character.CharacterRigConfig
 import com.jarvis.assistant.character.CharacterSourceType
 import com.jarvis.assistant.character.CharacterTemplate
+import com.jarvis.assistant.character.VideoCharacterMattingEngine
 import com.jarvis.assistant.character.VisemeFrame
 import java.io.File
 
@@ -54,6 +57,28 @@ class LiveCharacterStageView @JvmOverloads constructor(
     private var isPaused = false
     private var stageSongVideoResId: Int? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var mattingGeneration = 0L
+    private var currentCutoutKey: String = ""
+    private var activeCutoutClip: VideoCharacterMattingEngine.MattedClip? = null
+    private var cutoutFrameIndex = 0
+
+    private val cutoutTickRunnable = object : Runnable {
+        override fun run() {
+            val clip = activeCutoutClip ?: return
+            if (isPaused || !isAttachedToWindow || stageSongVideoResId != null) return
+            if (currentTemplate?.renderFormat != CharacterRenderFormat.ANIMATED_VIDEO) return
+            if (clip.frames.isNotEmpty()) {
+                val frame = clip.frames[cutoutFrameIndex % clip.frames.size]
+                avatarView.setVideoCutoutFrame(frame.bitmap, frame.rigOffsetX, frame.rigOffsetY)
+                cutoutFrameIndex = (cutoutFrameIndex + 1) % clip.frames.size
+            }
+            val speed = currentCustom.animSpeed.coerceIn(0.4f, 2.0f)
+            val delayMs = (clip.frameIntervalMs / speed).toLong().coerceIn(32L, 220L)
+            mainHandler.postDelayed(this, delayMs)
+        }
+    }
+
     init {
         clipChildren = false
         clipToPadding = false
@@ -67,28 +92,43 @@ class LiveCharacterStageView @JvmOverloads constructor(
     }
 
     fun setTemplate(template: CharacterTemplate, forceReload: Boolean = false) {
-        val isSameVideo = currentTemplate?.id == template.id &&
-            template.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO &&
-            !forceReload
-
+        val prevId = currentTemplate?.id
         currentTemplate = template
         currentCustom = template.customization
 
-        val isVideo = stageSongVideoResId != null || template.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO
-        avatarView.setSpriteDrawingEnabled(!isVideo)
-        avatarView.setTemplate(template, forceReloadBitmap = forceReload)
+        val isRawOverlay = stageSongVideoResId != null
+        val isAnimatedVideoTpl = template.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO
 
-        if (isVideo) {
+        if (isRawOverlay) {
+            stopCutoutPlayback()
+            avatarView.setSpriteDrawingEnabled(false)
+            avatarView.setTemplate(template, forceReloadBitmap = forceReload)
             videoView.visibility = View.VISIBLE
-            if (!isSameVideo && videoView.isAvailable && videoSurface != null) {
-                val resId = stageSongVideoResId
-                if (resId != null) startRawVideoPlayback(resId) else startVideoPlayback(template)
+            if (videoView.isAvailable && videoSurface != null) {
+                startRawVideoPlayback(stageSongVideoResId!!)
             } else {
                 applyVideoTransform()
             }
+            return
+        }
+
+        // Never display raw TextureView video background (removes room walls & detached side figures cleanly)
+        releaseMediaPlayer()
+        videoView.visibility = View.GONE
+        avatarView.setSpriteDrawingEnabled(true)
+
+        if (isAnimatedVideoTpl) {
+            val cutoutKey = "${template.id}|${template.files.idleFile}|${template.files.previewFile}"
+            val alreadyLoaded = prevId == template.id && currentCutoutKey == cutoutKey && activeCutoutClip != null && !forceReload
+            avatarView.setTemplate(template, forceReloadBitmap = forceReload)
+            if (!alreadyLoaded) {
+                startCutoutVideoPlayback(template, cutoutKey)
+            } else {
+                scheduleCutoutLoop()
+            }
         } else {
-            releaseMediaPlayer()
-            videoView.visibility = View.GONE
+            stopCutoutPlayback()
+            avatarView.setTemplate(template, forceReloadBitmap = forceReload)
         }
     }
 
@@ -96,6 +136,7 @@ class LiveCharacterStageView @JvmOverloads constructor(
         if (stageSongVideoResId == rawResId) return
         stageSongVideoResId = rawResId
         if (rawResId != null) {
+            stopCutoutPlayback()
             avatarView.setSpriteDrawingEnabled(false)
             videoView.visibility = View.VISIBLE
             if (videoView.isAvailable && videoSurface != null) {
@@ -157,13 +198,66 @@ class LiveCharacterStageView @JvmOverloads constructor(
     fun setPaused(paused: Boolean) {
         isPaused = paused
         avatarView.setPaused(paused)
+        if (paused) {
+            mainHandler.removeCallbacks(cutoutTickRunnable)
+        } else if (activeCutoutClip != null && stageSongVideoResId == null) {
+            scheduleCutoutLoop()
+        }
         runCatching {
             val mp = mediaPlayer ?: return
             if (paused && mp.isPlaying) mp.pause()
-            else if (!paused && !mp.isPlaying && currentTemplate?.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO) {
+            else if (!paused && !mp.isPlaying && stageSongVideoResId != null) {
                 mp.start()
             }
         }
+    }
+
+    private fun startCutoutVideoPlayback(template: CharacterTemplate, cutoutKey: String) {
+        stopCutoutPlayback()
+        currentCutoutKey = cutoutKey
+        val gen = ++mattingGeneration
+        val appCtx = context.applicationContext
+        Thread {
+            val clip = VideoCharacterMattingEngine.loadOrExtractMattedFrames(
+                context = appCtx,
+                template = template,
+                isCancelled = { mattingGeneration != gen },
+                onPreviewFrameReady = { firstFrame ->
+                    mainHandler.post {
+                        if (mattingGeneration != gen || stageSongVideoResId != null) return@post
+                        avatarView.setVideoCutoutFrame(firstFrame.bitmap, firstFrame.rigOffsetX, firstFrame.rigOffsetY)
+                    }
+                }
+            )
+            mainHandler.post {
+                if (mattingGeneration != gen || stageSongVideoResId != null) return@post
+                if (clip != null && clip.frames.isNotEmpty()) {
+                    activeCutoutClip = clip
+                    cutoutFrameIndex = 0
+                    scheduleCutoutLoop()
+                }
+            }
+        }.apply {
+            name = "VideoMattingStage"
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun scheduleCutoutLoop() {
+        mainHandler.removeCallbacks(cutoutTickRunnable)
+        if (!isPaused && isAttachedToWindow && activeCutoutClip != null && stageSongVideoResId == null) {
+            mainHandler.post(cutoutTickRunnable)
+        }
+    }
+
+    private fun stopCutoutPlayback() {
+        mattingGeneration++
+        currentCutoutKey = ""
+        activeCutoutClip = null
+        cutoutFrameIndex = 0
+        mainHandler.removeCallbacks(cutoutTickRunnable)
+        avatarView.setVideoCutoutFrame(null)
     }
 
     fun setManualCalibrationOverlay(enabled: Boolean) {
@@ -279,12 +373,6 @@ class LiveCharacterStageView @JvmOverloads constructor(
         val rawRes = stageSongVideoResId
         if (rawRes != null) {
             startRawVideoPlayback(rawRes)
-            return
-        }
-        currentTemplate?.let {
-            if (it.renderFormat == CharacterRenderFormat.ANIMATED_VIDEO) {
-                startVideoPlayback(it)
-            }
         }
     }
 
@@ -301,7 +389,15 @@ class LiveCharacterStageView @JvmOverloads constructor(
 
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (!isPaused && activeCutoutClip != null && stageSongVideoResId == null) {
+            scheduleCutoutLoop()
+        }
+    }
+
     override fun onDetachedFromWindow() {
+        stopCutoutPlayback()
         releaseMediaPlayer()
         super.onDetachedFromWindow()
     }

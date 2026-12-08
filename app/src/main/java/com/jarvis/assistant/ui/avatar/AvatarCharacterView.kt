@@ -83,6 +83,11 @@ class AvatarCharacterView @JvmOverloads constructor(
     private var bmpW = 0
     private var bmpH = 0
     private var skinColor = Color.rgb(245, 212, 188)
+    private var leftEyeSkinColor = Color.rgb(245, 212, 188)
+    private var rightEyeSkinColor = Color.rgb(245, 212, 188)
+    private var isVideoCutoutMode = false
+    private var videoCutoutHeadDx = 0f
+    private var videoCutoutHeadDy = 0f
     private var loadingKey: String = ""
 
     private var state: AvatarState = AvatarState.IDLE
@@ -221,25 +226,68 @@ class AvatarCharacterView @JvmOverloads constructor(
 
     fun setTemplate(template: CharacterTemplate, forceReloadBitmap: Boolean = false) {
         val prev = activeTemplate
+        val templateChanged = prev != null && prev.id != template.id
         activeTemplate = template
         rig = AvatarPositionController.sanitizeRig(template.effectiveRig)
         capabilities = template.capabilities
         customization = template.customization
         humanMotionProfile = UniversalHumanMotionController.profileForTemplate(template, rig)
 
+        if (templateChanged) {
+            isVideoCutoutMode = false
+            videoCutoutHeadDx = 0f
+            videoCutoutHeadDy = 0f
+            headTiltDeg = 0f
+            headShiftX = 0f
+            headShiftY = 0f
+            mouthOpen = 0f
+            blinkProgress = 0f
+        }
+
         val newKey = "${template.id}|${template.files.spriteFile}|${template.files.previewFile}|${template.customization.customPreviewPath}|${template.customization.calibratedImageKey}"
         if (forceReloadBitmap || prev == null || loadingKey != newKey || bitmap == null) {
+            if (templateChanged || forceReloadBitmap) {
+                // Clear stale sprite dimensions & pixels so old character never flashes under new character's rig
+                bitmap = null
+                bmpW = 0
+                bmpH = 0
+                updateLayoutBounds(width, height)
+            }
             loadingKey = newKey
             loadBitmapForTemplate(template)
         } else {
-            bitmap?.let {
-                val sampled = sampleFaceSkinColor(it, rig)
-                skinColor = sampled
-                skinPaint.color = sampled
-            }
+            bitmap?.let { sampleFaceColors(it, rig) }
             updateLayoutBounds(width, height)
             invalidate()
         }
+    }
+
+    /**
+     * Feeds a background-matted transparent video frame (e.g. character_06 Furina dance cutout)
+     * directly into the unified stage renderer so blinking & lip-sync track the isolated figure.
+     */
+    fun setVideoCutoutFrame(frameBmp: Bitmap?, headDxNorm: Float = 0f, headDyNorm: Float = 0f) {
+        if (frameBmp == null || frameBmp.isRecycled) {
+            if (isVideoCutoutMode) {
+                isVideoCutoutMode = false
+                videoCutoutHeadDx = 0f
+                videoCutoutHeadDy = 0f
+                invalidate()
+            }
+            return
+        }
+        val sizeChanged = bmpW != frameBmp.width || bmpH != frameBmp.height || !isVideoCutoutMode
+        bitmap = frameBmp
+        bmpW = frameBmp.width
+        bmpH = frameBmp.height
+        isVideoCutoutMode = true
+        videoCutoutHeadDx = headDxNorm.coerceIn(-0.18f, 0.18f)
+        videoCutoutHeadDy = headDyNorm.coerceIn(-0.15f, 0.15f)
+        if (sizeChanged) {
+            updateLayoutBounds(width, height)
+            sampleFaceColors(frameBmp, rig)
+        }
+        invalidate()
     }
 
     fun setManualCalibrationOverlay(enabled: Boolean) {
@@ -252,11 +300,7 @@ class AvatarCharacterView @JvmOverloads constructor(
     fun previewCalibratedRig(newRig: CharacterRigConfig) {
         rig = AvatarPositionController.sanitizeRig(newRig)
         humanMotionProfile = UniversalHumanMotionController.profileForTemplate(activeTemplate, rig)
-        bitmap?.let {
-            val sampled = sampleFaceSkinColor(it, rig)
-            skinColor = sampled
-            skinPaint.color = sampled
-        }
+        bitmap?.let { sampleFaceColors(it, rig) }
         invalidate()
     }
 
@@ -288,7 +332,9 @@ class AvatarCharacterView @JvmOverloads constructor(
                     AvatarPositionController.sanitizeRig(template.effectiveRig)
                 }
                 val resolvedProfile = UniversalHumanMotionController.profileForTemplate(template, resolvedRig)
-                val sampled = sampleFaceSkinColor(loaded, resolvedRig)
+                val sampledMouth = sampleRegionSkinColor(loaded, resolvedRig.mouthX, resolvedRig.mouthY, 0, Color.rgb(245, 212, 188))
+                val sampledLeftEye = sampleRegionSkinColor(loaded, resolvedRig.eyeLeftX, resolvedRig.eyeLeftY - maxOf(0.014f, resolvedRig.eyeH * 1.15f), 0, sampledMouth)
+                val sampledRightEye = sampleRegionSkinColor(loaded, resolvedRig.eyeRightX, resolvedRig.eyeRightY - maxOf(0.014f, resolvedRig.eyeH * 1.15f), 0, sampledMouth)
                 post {
                     if (loadingKey != expectedKey) return@post
                     bitmap = loaded
@@ -296,8 +342,10 @@ class AvatarCharacterView @JvmOverloads constructor(
                     bmpH = loaded.height
                     rig = resolvedRig
                     humanMotionProfile = resolvedProfile
-                    skinColor = sampled
-                    skinPaint.color = sampled
+                    skinColor = sampledMouth
+                    leftEyeSkinColor = sampledLeftEye
+                    rightEyeSkinColor = sampledRightEye
+                    skinPaint.color = sampledMouth
                     updateLayoutBounds(width, height)
                     invalidate()
                 }
@@ -309,28 +357,35 @@ class AvatarCharacterView @JvmOverloads constructor(
         }
     }
 
-    private fun sampleFaceSkinColor(bmp: Bitmap, rigCfg: CharacterRigConfig): Int {
-        val cx = (rigCfg.mouthX * bmp.width).toInt().coerceIn(0, bmp.width - 1)
-        val cy = (rigCfg.mouthY * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+    private fun sampleFaceColors(bmp: Bitmap, rigCfg: CharacterRigConfig) {
+        val mouthTone = sampleRegionSkinColor(bmp, rigCfg.mouthX, rigCfg.mouthY, 0, Color.rgb(245, 212, 188))
+        skinColor = mouthTone
+        skinPaint.color = mouthTone
+        val eyelidDy = maxOf(0.014f, rigCfg.eyeH * 1.15f)
+        leftEyeSkinColor = sampleRegionSkinColor(bmp, rigCfg.eyeLeftX, rigCfg.eyeLeftY - eyelidDy, 0, mouthTone)
+        rightEyeSkinColor = sampleRegionSkinColor(bmp, rigCfg.eyeRightX, rigCfg.eyeRightY - eyelidDy, 0, mouthTone)
+    }
+
+    private fun sampleRegionSkinColor(bmp: Bitmap, normX: Float, normY: Float, innerSkipPx: Int, fallback: Int): Int {
+        val cx = (normX.coerceIn(0f, 1f) * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+        val cy = (normY.coerceIn(0f, 1f) * bmp.height).toInt().coerceIn(0, bmp.height - 1)
         var rSum = 0; var gSum = 0; var bSum = 0; var cnt = 0
-        // Sample cheek/chin annulus immediately around mouth so any skin/fur tone matches without hardcoding RGB ranges
         for (dy in -10..12) {
             for (dx in -12..12) {
-                if (abs(dx) <= 3 && abs(dy) <= 2) continue
+                if (innerSkipPx >= 0 && abs(dx) <= 3 + innerSkipPx && abs(dy) <= 2 + innerSkipPx) continue
                 val px = (cx + dx).coerceIn(0, bmp.width - 1)
                 val py = (cy + dy).coerceIn(0, bmp.height - 1)
                 val p = bmp.getPixel(px, py)
                 val a = Color.alpha(p)
                 val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
-                val nearBlack = r < 12 && g < 12 && b < 12
-                val nearWhite = r > 248 && g > 248 && b > 248
+                val nearBlack = r < 18 && g < 18 && b < 18
+                val nearWhite = r > 246 && g > 246 && b > 246
                 if (a > 200 && !nearBlack && !nearWhite) {
                     rSum += r; gSum += g; bSum += b; cnt++
                 }
             }
         }
-        return if (cnt > 0) Color.rgb(rSum / cnt, gSum / cnt, bSum / cnt)
-        else Color.rgb(245, 212, 188)
+        return if (cnt > 0) Color.rgb(rSum / cnt, gSum / cnt, bSum / cnt) else fallback
     }
 
     fun setAvatarState(newState: AvatarState) {
@@ -709,9 +764,16 @@ class AvatarCharacterView @JvmOverloads constructor(
             }
         }
 
-        // 7. Deform mesh vertices cleanly if bitmap sprite drawing active
+        // 7. Deform mesh vertices cleanly for static portraits; live cutout frames carry their own dance motion
         if (spriteDrawingEnabled) {
-            deformMesh()
+            if (isVideoCutoutMode) {
+                headTiltDeg = 0f
+                headShiftX = 0f
+                headShiftY = 0f
+                System.arraycopy(baseVerts, 0, drawVerts, 0, drawVerts.size)
+            } else {
+                deformMesh()
+            }
         }
     }
 
@@ -837,15 +899,9 @@ class AvatarCharacterView @JvmOverloads constructor(
 
                 canvas.drawBitmapMesh(bmp, MESH_COLS, MESH_ROWS, drawVerts, 0, null, 0, bitmapPaint)
 
-                val (pivotX, pivotY) = sampleMeshPoint(rig.spineX, rig.neckY)
-                headMatrix.reset()
-                headMatrix.postRotate(headTiltDeg, pivotX, pivotY)
-                headMatrix.postTranslate(headShiftX, headShiftY)
-
-                canvas.save()
-                canvas.concat(headMatrix)
+                // sampleMeshPoint(...) already returns vertices transformed by deformMesh() (headTiltDeg + headShift).
+                // Drawing facial overlays directly without concatenating headMatrix eliminates double-transform drift.
                 drawFacialOverlays(canvas)
-                canvas.restore()
             }
         }
 
@@ -915,8 +971,10 @@ class AvatarCharacterView @JvmOverloads constructor(
     private fun drawFacialOverlays(canvas: Canvas) {
         val ew = rig.eyeW * layoutW
         val eh = rig.eyeH * layoutH
-        val (lx, ly) = sampleMeshPoint(rig.eyeLeftX, rig.eyeLeftY)
-        val (rx, ry) = sampleMeshPoint(rig.eyeRightX, rig.eyeRightY)
+        val dx = if (isVideoCutoutMode) videoCutoutHeadDx else 0f
+        val dy = if (isVideoCutoutMode) videoCutoutHeadDy else 0f
+        val (lx, ly) = sampleMeshPoint(rig.eyeLeftX + dx, rig.eyeLeftY + dy)
+        val (rx, ry) = sampleMeshPoint(rig.eyeRightX + dx, rig.eyeRightY + dy)
 
         drawSingleEye(canvas, lx, ly, ew, eh, isLeft = true)
         drawSingleEye(canvas, rx, ry, ew, eh, isLeft = false)
@@ -932,11 +990,11 @@ class AvatarCharacterView @JvmOverloads constructor(
         }
 
         if (rig.hasMouthOverlay && capabilities.supportsLipSync && customization.lipSyncEnabled) {
-            drawMouthLipSync(canvas)
+            drawMouthLipSync(canvas, dx, dy)
         }
 
         if (showCalibrationOverlay) {
-            val (mx, my) = sampleMeshPoint(rig.mouthX, rig.mouthY)
+            val (mx, my) = sampleMeshPoint(rig.mouthX + dx, rig.mouthY + dy)
             val rEye = max(5f, ew * 0.35f)
             calibPaint.color = Color.argb(230, 6, 182, 212)
             calibPaint.strokeWidth = max(2f, layoutW * 0.004f)
@@ -953,6 +1011,10 @@ class AvatarCharacterView @JvmOverloads constructor(
     }
 
     private fun drawSingleEye(canvas: Canvas, cx: Float, cy: Float, ew: Float, eh: Float, isLeft: Boolean) {
+        canvas.save()
+        if (abs(headTiltDeg) > 0.05f) {
+            canvas.rotate(headTiltDeg, cx, cy)
+        }
         if (capabilities.supportsGaze && customization.gazeEnabled && blinkProgress < 0.7f && (abs(gazeX) > 0.02f || abs(gazeY) > 0.02f)) {
             val gx = cx + gazeX * ew * 0.09f
             val gy = cy + gazeY * eh * 0.16f
@@ -970,35 +1032,41 @@ class AvatarCharacterView @JvmOverloads constructor(
         }
 
         if (capabilities.supportsBlinking && customization.blinkingEnabled && blinkProgress > 0.02f) {
-            val topY = cy - eh * 0.52f
-            val coverH = eh * 1.50f * blinkProgress
-            tempRect.set(cx - ew * 0.48f, topY, cx + ew * 0.48f, topY + coverH)
-            skinPaint.color = skinColor
-            canvas.drawRoundRect(tempRect, ew * 0.35f, eh * 0.38f, skinPaint)
+            val topY = cy - eh * 0.56f
+            val coverH = eh * 1.46f * blinkProgress
+            tempRect.set(cx - ew * 0.50f, topY, cx + ew * 0.50f, topY + coverH)
+            skinPaint.color = if (isLeft) leftEyeSkinColor else rightEyeSkinColor
+            canvas.drawRoundRect(tempRect, ew * 0.38f, eh * 0.42f, skinPaint)
 
             val lashY = topY + coverH
-            lashPaint.color = Color.argb(235, 34, 24, 22)
-            lashPaint.strokeWidth = max(1.3f, layoutW * 0.0038f)
+            lashPaint.color = Color.argb((195 + (blinkProgress * 45).toInt()).coerceIn(0, 240), 34, 24, 22)
+            lashPaint.strokeWidth = max(1.25f, layoutW * 0.0036f)
             tempPath.reset()
             tempPath.moveTo(cx - ew * 0.48f, lashY - eh * 0.10f * (1f - blinkProgress))
-            tempPath.quadTo(cx, lashY + eh * 0.20f * blinkProgress, cx + ew * 0.48f, lashY - eh * 0.08f * (1f - blinkProgress))
+            tempPath.quadTo(cx, lashY + eh * 0.22f * blinkProgress, cx + ew * 0.48f, lashY - eh * 0.08f * (1f - blinkProgress))
             canvas.drawPath(tempPath, lashPaint)
         }
+        canvas.restore()
     }
 
-    private fun drawMouthLipSync(canvas: Canvas) {
+    private fun drawMouthLipSync(canvas: Canvas, dxNorm: Float = 0f, dyNorm: Float = 0f) {
         if (mouthOpen < 0.03f) return
 
-        val (mx, my) = sampleMeshPoint(rig.mouthX, rig.mouthY)
+        val (mx, my) = sampleMeshPoint(rig.mouthX + dxNorm, rig.mouthY + dyNorm)
+
+        canvas.save()
+        if (abs(headTiltDeg) > 0.05f) {
+            canvas.rotate(headTiltDeg, mx, my)
+        }
 
         val widthScale = (0.72f + mouthSpread * 0.52f - mouthRound * 0.32f).coerceIn(0.46f, 1.15f)
         val mw = (rig.mouthW * layoutW * widthScale).coerceIn(layoutW * 0.018f, rig.mouthW * layoutW * 1.15f)
         val mh = (rig.mouthH * layoutH * (0.24f + mouthOpen * 0.94f)).coerceIn(layoutH * 0.005f, rig.mouthH * layoutH * 1.55f)
 
         skinPaint.color = skinColor
-        val maskW = rig.mouthW * layoutW * 0.75f
-        val maskH = rig.mouthH * layoutH * 0.65f
-        tempRect.set(mx - maskW * 0.95f, my - maskH * 0.72f, mx + maskW * 1.05f, my + maskH * 0.68f + mh * 0.42f)
+        val maskW = rig.mouthW * layoutW * 0.72f
+        val maskH = rig.mouthH * layoutH * 0.60f
+        tempRect.set(mx - maskW * 0.92f, my - maskH * 0.68f, mx + maskW * 0.96f, my + maskH * 0.65f + mh * 0.40f)
         canvas.drawOval(tempRect, skinPaint)
 
         if (mouthOpen > 0.25f) {
@@ -1057,6 +1125,7 @@ class AvatarCharacterView @JvmOverloads constructor(
         tempPath2.moveTo(mx - mw * 0.36f, midY + mh * 0.14f)
         tempPath2.quadTo(mx, botLipY + mh * 0.14f, mx + mw * 0.36f, midY + mh * 0.14f)
         canvas.drawPath(tempPath2, mouthStrokePaint)
+        canvas.restore()
     }
 
     private fun smoothStep(edge0: Float, edge1: Float, x: Float): Float {

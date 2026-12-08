@@ -39,8 +39,8 @@ android {
         applicationId = "com.jarvis.assistant"
         minSdk = 26
         targetSdk = 34
-        versionCode = 168
-        versionName = "2.14.0"
+        versionCode = 169
+        versionName = "2.15.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DEVELOPER_NAME", buildConfigString(developerName.ifBlank { "Unverified developer" }))
@@ -145,6 +145,9 @@ dependencies {
 
     // WorkManager for deferrable WhatsApp housekeeping tasks
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+
+    // On-device offline neural person segmentation for video character background removal
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

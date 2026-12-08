@@ -11,6 +11,8 @@ import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.R
 import com.jarvis.assistant.character.CharacterExpression
 import com.jarvis.assistant.character.CharacterStateEngine
+import com.jarvis.assistant.character.MouthViseme
+import com.jarvis.assistant.character.VisemeFrame
 import com.jarvis.assistant.character.VisemeLipSyncEngine
 import com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker
 import okhttp3.MediaType.Companion.toMediaType
@@ -390,7 +392,7 @@ object ElevenLabsVoiceEngine {
                 if (isEmotionalCrying) {
                     CharacterStateEngine.setManualExpression(CharacterExpression.SAD)
                 }
-                playAudioFile(ctx, mp3File, onStart, onComplete)
+                playAudioFile(ctx, mp3File, text, onStart, onComplete)
             }
         } finally {
             activeRequestCount.decrementAndGet()
@@ -486,6 +488,7 @@ object ElevenLabsVoiceEngine {
     private fun playAudioFile(
         context: Context,
         file: File,
+        spokenText: String,
         onStart: (() -> Unit)?,
         onComplete: (() -> Unit)?
     ): Boolean {
@@ -538,9 +541,44 @@ object ElevenLabsVoiceEngine {
                 activePlayer = player
                 activeCompletionLatch = latch
             }
+            val durationMs = (currentEnvelope?.durationMs ?: player.duration.toLong()).coerceAtLeast(300L)
+            val timeline = VisemeLipSyncEngine.buildTextVisemeTimeline(spokenText, durationMs)
             onStart?.invoke()
             player.start()
-            latch.await(60_000L, TimeUnit.MILLISECONDS)
+
+            // Stream audio-envelope + phoneme-synced viseme frames every ~26ms for live lip-sync
+            val deadlineMs = System.currentTimeMillis() + 60_000L
+            while (System.currentTimeMillis() < deadlineMs && !latch.await(26L, TimeUnit.MILLISECONDS)) {
+                val env = currentEnvelope
+                val posMs = runCatching { if (player.isPlaying) player.currentPosition.toLong() else -1L }.getOrDefault(-1L)
+                if (posMs < 0L) continue
+                val txtFrame = VisemeLipSyncEngine.sampleTimelineAt(timeline, posMs)
+                val envAmp = if (env != null && env.energies.isNotEmpty()) {
+                    val idx = (posMs / env.stepMs.coerceAtLeast(1L)).toInt().coerceIn(0, env.energies.lastIndex)
+                    env.energies[idx]
+                } else null
+
+                val syncedFrame = when {
+                    envAmp != null && envAmp < 0.045f -> VisemeFrame(
+                        viseme = MouthViseme.SIL,
+                        intensity = 0f,
+                        timestampMs = posMs
+                    )
+                    else -> {
+                        val effectiveAmp = (envAmp ?: txtFrame.intensity).coerceIn(0.16f, 1.0f)
+                        val vis = if (txtFrame.viseme != MouthViseme.SIL) txtFrame.viseme else MouthViseme.AA
+                        VisemeFrame(
+                            viseme = vis,
+                            intensity = effectiveAmp,
+                            bass = txtFrame.bass.coerceAtLeast(effectiveAmp * 0.45f),
+                            mid = txtFrame.mid.coerceAtLeast(effectiveAmp * 0.72f),
+                            high = txtFrame.high,
+                            timestampMs = posMs
+                        )
+                    }
+                }
+                CharacterStateEngine.onExternalVisemeFrame(syncedFrame)
+            }
             true
         } catch (e: Exception) {
             Log.e(TAG, "MediaPlayer ElevenLabs playback failed: ${e.message}")

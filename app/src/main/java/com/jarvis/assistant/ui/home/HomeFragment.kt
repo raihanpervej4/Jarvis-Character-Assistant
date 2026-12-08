@@ -235,15 +235,16 @@ class HomeFragment : Fragment() {
                     }
                 }
 
-                // Session, Mic Mute, Conversation State & Standby
+                // Session, Mic Mute, Conversation State, Standby & External Engine Speech
                 launch {
                     combine(
                         viewModel.isSessionOn,
                         viewModel.isMicMuted,
                         viewModel.conversationState,
-                        JarvisConversationService.isStandby
-                    ) { isOn, isMuted, state, isStandby ->
-                        HomeStatusState(isOn, isMuted, state, isStandby)
+                        JarvisConversationService.isStandby,
+                        CharacterStateEngine.engineState
+                    ) { isOn, isMuted, state, isStandby, engineState ->
+                        HomeStatusState(isOn, isMuted, state, isStandby, engineState)
                     }.collect { status ->
                         currentSessionOn = status.isOn
                         currentMuted = status.isMuted
@@ -265,15 +266,9 @@ class HomeFragment : Fragment() {
                 }
 
                 launch {
-                    com.jarvis.assistant.audio.StageSongPlayer.activeTrack.collect { track ->
-                        if (track == com.jarvis.assistant.audio.StageSongTrack.SHERU_BHAI) {
-                            binding.avatarCharacterView.setStageVideoOverlay(
-                                rawResId = track.rawResId,
-                                startPositionMs = com.jarvis.assistant.audio.StageSongPlayer.currentPositionMs()
-                            )
-                        } else {
-                            binding.avatarCharacterView.setStageVideoOverlay(null)
-                        }
+                    com.jarvis.assistant.audio.StageSongPlayer.activeTrack.collect {
+                        // Never render opaque/black stage video boxes on top of character sprites
+                        binding.avatarCharacterView.setStageVideoOverlay(null)
                     }
                 }
 
@@ -458,7 +453,14 @@ class HomeFragment : Fragment() {
     }
 
     private fun updateCharacterAndStatus(status: HomeStatusState) {
+        val isEngineSpeaking = status.engineState == com.jarvis.assistant.character.CharacterEngineState.SPEAKING
         when {
+            isEngineSpeaking -> {
+                binding.avatarCharacterView.setAvatarState(AvatarState.SPEAKING)
+                binding.audioWaveView.setState(true, 0.7f)
+                binding.tvSubtitle.text = "Speaking..."
+                binding.tvSubtitle.setTextColor(Color.parseColor("#5B3DF5"))
+            }
             !status.isOn -> {
                 binding.avatarCharacterView.setAvatarState(AvatarState.IDLE)
                 binding.audioWaveView.setState(false, 0f)
@@ -664,7 +666,8 @@ private data class HomeStatusState(
     val isOn: Boolean,
     val isMuted: Boolean,
     val state: ConversationState,
-    val isStandby: Boolean
+    val isStandby: Boolean,
+    val engineState: com.jarvis.assistant.character.CharacterEngineState = com.jarvis.assistant.character.CharacterEngineState.IDLE
 )
 
 private data class BubbleTextState(
