@@ -3,7 +3,9 @@ package com.jarvis.assistant.ui.settings
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import com.jarvis.assistant.JarvisApp
 import com.jarvis.assistant.databinding.ActivityPrivacyShieldBinding
 import com.jarvis.assistant.util.ThemeManager
 
@@ -36,6 +38,15 @@ class PrivacyShieldActivity : AppCompatActivity() {
 
         binding.btnJoinYoutube.setOnClickListener {
             openUrl("https://youtube.com/@raihan.offical7")
+        }
+
+        binding.btnResetPersonalityPrivacy.setOnClickListener {
+            JarvisApp.instance.personalityManager.clearAllPersonalityData()
+            Toast.makeText(
+                this,
+                "Cleared MYRA greeting history, dialogue cache, and recent conversation topics.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 

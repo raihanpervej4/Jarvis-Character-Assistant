@@ -109,6 +109,11 @@ object HumanBehaviourEngine {
         """.trimIndent()
     }
 
+    fun syncMoodState(emotion: ConversationalEmotion) {
+        _detectedEmotion.value = emotion
+        syncEmotionToCharacter(emotion)
+    }
+
     private fun syncEmotionToCharacter(emotion: ConversationalEmotion) {
         val exp = when (emotion) {
             ConversationalEmotion.SAD -> CharacterExpression.SAD

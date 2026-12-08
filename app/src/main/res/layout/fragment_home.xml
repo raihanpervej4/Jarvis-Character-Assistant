@@ -354,9 +354,9 @@
                 android:includeFontPadding="false" />
         </LinearLayout>
 
-        <!-- 5. Start / Stop -->
+        <!-- 5. Live Camera Vision -->
         <LinearLayout
-            android:id="@+id/btnDockStart"
+            android:id="@+id/btnDockCamera"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
@@ -367,19 +367,19 @@
             android:background="?attr/selectableItemBackgroundBorderless">
 
             <ImageView
-                android:id="@+id/ivDockStart"
+                android:id="@+id/ivDockCamera"
                 android:layout_width="22dp"
                 android:layout_height="22dp"
-                android:src="@drawable/ic_ref_play"
+                android:src="@drawable/ic_ref_camera"
                 app:tint="#16161D"
-                android:contentDescription="Start" />
+                android:contentDescription="Camera" />
 
             <TextView
-                android:id="@+id/tvDockStart"
+                android:id="@+id/tvDockCamera"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="Start"
+                android:text="Camera"
                 android:textColor="#16161D"
                 android:textSize="11.5sp"
                 android:textStyle="bold"

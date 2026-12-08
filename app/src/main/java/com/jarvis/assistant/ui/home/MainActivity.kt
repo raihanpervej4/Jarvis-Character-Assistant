@@ -212,6 +212,21 @@ class MainActivity : AppCompatActivity() {
         selectTab(currentTab)
         observeViewModel()
 
+        // Always-active smart rotating startup greeting on genuine app launch only
+        // (never re-fires on Activity recreation, config changes, or theme reloads).
+        if (savedInstanceState == null && !isChangingConfigurations) {
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(650L)
+                if (!isFinishing && !isDestroyed) {
+                    JarvisApp.instance.personalityManager.triggerAppLaunchGreetingIfAppropriate(
+                        context = applicationContext,
+                        isRecreatedActivity = false,
+                        activeLanguagePref = prefs.language
+                    )
+                }
+            }
+        }
+
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (currentTab != TAB_HOME) {

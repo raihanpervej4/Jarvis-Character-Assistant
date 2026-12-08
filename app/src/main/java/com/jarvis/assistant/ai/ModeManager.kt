@@ -158,6 +158,7 @@ object ModeManager {
             GeminiConstants.PERSONALITY_ANGRY_GF,
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Fenrir"
             GeminiConstants.PERSONALITY_CONTENT_CREATOR,
+            GeminiConstants.PERSONALITY_ULTRA_ROAST,
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Puck"
             else -> "Charon"
         }
@@ -169,6 +170,7 @@ object ModeManager {
             it.equals(trimmed, ignoreCase = true)
         } ?: when {
             trimmed.contains("creator", true) || trimmed.contains("youtube", true) -> GeminiConstants.PERSONALITY_CONTENT_CREATOR
+            trimmed.contains("roast", true) || trimmed.contains("savage", true) || trimmed.contains("comedy", true) || trimmed.contains("joke", true) -> GeminiConstants.PERSONALITY_ULTRA_ROAST
             trimmed.contains("angry", true) -> GeminiConstants.PERSONALITY_ANGRY_GF
             trimmed.contains("girlfriend", true) || trimmed.contains("pari", true) -> GeminiConstants.PERSONALITY_GIRLFRIEND
             trimmed.contains("boyfriend", true) -> GeminiConstants.PERSONALITY_BOYFRIEND
@@ -189,6 +191,8 @@ object ModeManager {
                 "Content Creator Mode active! Main aapka YouTube, Instagram, Facebook aur viral content strategist ready hoon."
             GeminiConstants.PERSONALITY_TECHGPT_X ->
                 "Raihan Official 7 Neural Core activated."
+            GeminiConstants.PERSONALITY_ULTRA_ROAST ->
+                "Arey Boss! Ultra Roast Mode chalu ho gaya hai! Ab sambhal kar baat kijiyega, aaj full comedy aur savage comebacks chalenge!"
             else ->
                 "Boss, standard assistant mode activate ho gaya hai."
         }

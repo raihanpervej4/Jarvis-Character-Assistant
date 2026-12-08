@@ -138,8 +138,16 @@ class HomeFragment : Fragment() {
             }
         }
 
-        binding.btnDockStart.setOnClickListener {
-            (activity as? MainActivity)?.startOrStopSession()
+        binding.btnDockCamera.setOnClickListener { view ->
+            view.animate()
+                .scaleX(0.92f)
+                .scaleY(0.92f)
+                .setDuration(70L)
+                .withEndAction {
+                    view.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
+                }
+                .start()
+            startActivity(Intent(requireContext(), LiveCameraVisionActivity::class.java))
         }
 
         binding.btnDismissLiveError.setOnClickListener {
@@ -241,7 +249,6 @@ class HomeFragment : Fragment() {
                         currentMuted = status.isMuted
                         currentActiveState = status.state
 
-                        updateStartButton(status.isOn)
                         updateMuteButton(status.isMuted)
                         updateMicVisuals(status)
                         updateCharacterAndStatus(status)
@@ -411,20 +418,6 @@ class HomeFragment : Fragment() {
                     }
                 }
             }
-        }
-    }
-
-    private fun updateStartButton(isOn: Boolean) {
-        if (isOn) {
-            binding.ivDockStart.setImageResource(R.drawable.ic_ref_stop)
-            binding.ivDockStart.imageTintList = ColorStateList.valueOf(Color.parseColor("#5B3DF5"))
-            binding.tvDockStart.text = "Stop"
-            binding.tvDockStart.setTextColor(Color.parseColor("#5B3DF5"))
-        } else {
-            binding.ivDockStart.setImageResource(R.drawable.ic_ref_play)
-            binding.ivDockStart.imageTintList = ColorStateList.valueOf(Color.parseColor("#16161D"))
-            binding.tvDockStart.text = "Start"
-            binding.tvDockStart.setTextColor(Color.parseColor("#16161D"))
         }
     }
 

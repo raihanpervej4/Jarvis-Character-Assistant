@@ -550,6 +550,51 @@
 
             </LinearLayout>
 
+            <!-- Personality & Greeting Privacy Control -->
+            <LinearLayout
+                android:id="@+id/btnResetPersonalityPrivacy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_jarvis_card"
+                android:padding="16dp"
+                android:layout_marginBottom="16dp"
+                android:clickable="true"
+                android:focusable="true">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Reset MYRA Greeting &amp; Topic Memory"
+                        android:textColor="?attr/themeTextPrimary"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:fontFamily="sans-serif-medium" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Clears local greeting history, recent dialogues, and topic context."
+                        android:textColor="?attr/themeTextMuted"
+                        android:textSize="12sp"
+                        android:layout_marginTop="2dp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:src="@drawable/ic_arrow_right"
+                    app:tint="?attr/themeTextMuted"
+                    android:contentDescription="Reset" />
+            </LinearLayout>
+
             <!-- Bottom Disclaimer / Footer -->
             <TextView
                 android:layout_width="match_parent"

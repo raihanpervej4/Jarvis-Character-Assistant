@@ -57,6 +57,7 @@ object GeminiConstants {
     const val PERSONALITY_ANGRY_GF = "Angry Mode"
     const val PERSONALITY_BOYFRIEND = "Boyfriend Mode"
     const val PERSONALITY_CONTENT_CREATOR = "Content Creator Mode"
+    const val PERSONALITY_ULTRA_ROAST = "Ultra Roast Mode"
     const val PERSONALITY_TECHGPT_X = "Raihan Official 7 Mode"
     const val PERSONALITY_COMPANION = "Companion Mode"
     const val PERSONALITY_PROFESSIONAL = "Professional Mode"
@@ -68,6 +69,7 @@ object GeminiConstants {
         PERSONALITY_ANGRY_GF,
         PERSONALITY_BOYFRIEND,
         PERSONALITY_CONTENT_CREATOR,
+        PERSONALITY_ULTRA_ROAST,
         PERSONALITY_TECHGPT_X,
         PERSONALITY_COMPANION,
         PERSONALITY_FOCUS,

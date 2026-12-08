@@ -3,21 +3,23 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#05070E">
 
     <TextureView
         android:id="@+id/textureCameraPreview"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Top Status Bar -->
+    <!-- Top HUD Bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="16dp"
-        android:background="#66000000">
+        android:paddingHorizontal="14dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="14dp"
+        android:background="#99070B14">
 
         <ImageButton
             android:id="@+id/btnCloseCameraVision"
@@ -26,43 +28,64 @@
             android:background="@drawable/bg_jarvis_card"
             android:src="@drawable/ic_back"
             app:tint="#FFFFFF"
-            android:contentDescription="Close Camera" />
+            android:contentDescription="Close Live Vision" />
 
-        <TextView
-            android:id="@+id/tvCameraVisionStatus"
+        <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
             android:layout_marginStart="12dp"
-            android:text="LIVE CAMERA • JARVIS SEES YOU"
-            android:textColor="#10B981"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:layout_marginEnd="8dp">
+
+            <View
+                android:id="@+id/viewVisionStatusDot"
+                android:layout_width="10dp"
+                android:layout_height="10dp"
+                android:background="@drawable/bg_jarvis_mic_center"
+                android:backgroundTint="#10B981" />
+
+            <TextView
+                android:id="@+id/tvCameraVisionStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="LIVE VISION ACTIVE • FRONT CAMERA"
+                android:textColor="#10B981"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.03" />
+        </LinearLayout>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnFlipCamera"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Flip" />
+            android:layout_height="38dp"
+            android:text="Switch Camera"
+            android:textSize="11.5sp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp" />
     </LinearLayout>
 
-    <!-- Bottom Assistant Response + Controls -->
+    <!-- Bottom AI Response & Vision Controls -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
         android:orientation="vertical"
         android:padding="16dp"
-        android:background="#99000000">
+        android:background="#B3070B14">
 
         <TextView
             android:id="@+id/tvCameraAssistantReply"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Show anything or look at the camera and talk to JARVIS..."
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:text="MYRA Live Vision ready. Talk naturally or tap Ask AI to see what is in front of the camera..."
+            android:textColor="#F8FAFC"
+            android:textSize="13.5sp"
+            android:lineSpacingExtra="2dp"
             android:maxLines="4"
             android:layout_marginBottom="12dp" />
 
@@ -70,23 +93,38 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="center">
+            android:gravity="center_vertical">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStartVision"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="Start Vision"
+                android:textSize="12sp"
+                app:backgroundTint="#10B981"
+                android:textColor="#FFFFFF"
+                android:layout_marginEnd="6dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStopVision"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="Stop Vision"
+                android:textSize="12sp"
+                android:textColor="#F87171"
+                app:strokeColor="#F87171"
+                android:layout_marginEnd="6dp" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAskWhatYouSee"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Ask What You See"
-                android:layout_marginEnd="8dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCameraStop"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Close"
-                android:textColor="#FFFFFF" />
+                android:layout_height="44dp"
+                android:layout_weight="1.1"
+                android:text="Ask MYRA"
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 

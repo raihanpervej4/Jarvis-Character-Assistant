@@ -43,6 +43,7 @@ class PersonaActivity : AppCompatActivity() {
             GeminiConstants.PERSONALITY_ANGRY_GF -> GeminiConstants.PERSONALITY_ANGRY_GF
             GeminiConstants.PERSONALITY_BOYFRIEND -> GeminiConstants.PERSONALITY_BOYFRIEND
             GeminiConstants.PERSONALITY_CONTENT_CREATOR -> GeminiConstants.PERSONALITY_CONTENT_CREATOR
+            GeminiConstants.PERSONALITY_ULTRA_ROAST -> GeminiConstants.PERSONALITY_ULTRA_ROAST
             GeminiConstants.PERSONALITY_TECHGPT_X -> GeminiConstants.PERSONALITY_TECHGPT_X
             else -> GeminiConstants.PERSONALITY_ASSISTANT
         }
@@ -91,6 +92,10 @@ class PersonaActivity : AppCompatActivity() {
 
         binding.cardPersonaContentCreator.setOnClickListener {
             selectPersona(GeminiConstants.PERSONALITY_CONTENT_CREATOR, updateVoiceDefault = true)
+        }
+
+        binding.cardPersonaUltraRoast.setOnClickListener {
+            selectPersona(GeminiConstants.PERSONALITY_ULTRA_ROAST, updateVoiceDefault = true)
         }
 
         binding.rgVoiceGroup.setOnCheckedChangeListener { _, _ ->
@@ -147,6 +152,7 @@ class PersonaActivity : AppCompatActivity() {
         binding.rbSelectBoyfriend.isChecked = (personaKey == GeminiConstants.PERSONALITY_BOYFRIEND)
         binding.rbSelectTechGpt.isChecked = (personaKey == GeminiConstants.PERSONALITY_TECHGPT_X)
         binding.rbSelectContentCreator.isChecked = (personaKey == GeminiConstants.PERSONALITY_CONTENT_CREATOR)
+        binding.rbSelectUltraRoast.isChecked = (personaKey == GeminiConstants.PERSONALITY_ULTRA_ROAST)
 
         if (updateVoiceDefault) {
             when (personaKey) {
@@ -154,6 +160,7 @@ class PersonaActivity : AppCompatActivity() {
                 GeminiConstants.PERSONALITY_ANGRY_GF,
                 GeminiConstants.PERSONALITY_BOYFRIEND -> selectVoice("Fenrir")
                 GeminiConstants.PERSONALITY_CONTENT_CREATOR,
+                GeminiConstants.PERSONALITY_ULTRA_ROAST,
                 GeminiConstants.PERSONALITY_TECHGPT_X -> selectVoice("Puck")
                 else -> selectVoice("Charon")
             }
@@ -168,6 +175,7 @@ class PersonaActivity : AppCompatActivity() {
             GeminiConstants.PERSONALITY_ANGRY_GF -> "Kabir (Angry Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir"
             GeminiConstants.PERSONALITY_CONTENT_CREATOR -> "Content Creator"
+            GeminiConstants.PERSONALITY_ULTRA_ROAST -> "Ultra Roast Mode"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7"
             else -> "Jarvis Pro"
         }
@@ -275,6 +283,7 @@ class PersonaActivity : AppCompatActivity() {
             GeminiConstants.PERSONALITY_ANGRY_GF -> "Kabir (Angry Male Mode)"
             GeminiConstants.PERSONALITY_BOYFRIEND -> "Kabir (Boyfriend Mode)"
             GeminiConstants.PERSONALITY_CONTENT_CREATOR -> "MYRA Content Creator Mode"
+            GeminiConstants.PERSONALITY_ULTRA_ROAST -> "MYRA Ultra Roast Mode"
             GeminiConstants.PERSONALITY_TECHGPT_X -> "Raihan Official 7 Neural Core"
             else -> "Jarvis Pro"
         }

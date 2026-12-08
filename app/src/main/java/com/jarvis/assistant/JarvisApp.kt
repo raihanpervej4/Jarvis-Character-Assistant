@@ -22,6 +22,7 @@ import com.jarvis.assistant.data.preferences.YouTubePreferences
 import com.jarvis.assistant.data.repository.ChatRepository
 import com.jarvis.assistant.nexus.brain.JarvisBrainEngine
 import com.jarvis.assistant.nexus.memory.NexusMemoryEngine
+import com.jarvis.assistant.personality.PersonalityManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -91,6 +92,9 @@ class JarvisApp : Application() {
     lateinit var jarvisBrainEngine: JarvisBrainEngine
         private set
 
+    lateinit var personalityManager: PersonalityManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         SecurityManager.verify(this)
@@ -112,6 +116,7 @@ class JarvisApp : Application() {
         whatsAppAutomationManager = WhatsAppAutomationManager(this, preferences)
         instagramVoiceController = InstagramVoiceController(this, preferences, phoneControlManager)
         proactiveCompanionManager = ProactiveCompanionManager(this)
+        personalityManager = PersonalityManager.getInstance(this)
         smartNotificationReaderManager = SmartNotificationReaderManager(this)
         smartVoiceCaller = SmartVoiceCaller(this, contactResolver)
         batteryVoiceMonitor = BatteryVoiceMonitor(this, proactiveCompanionManager.settings)
