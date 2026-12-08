@@ -343,6 +343,20 @@ object VideoCharacterMattingEngine {
 
             for (x in 0 until w) {
                 val nx = x.toFloat() / w.toFloat()
+                val mx = nx * (mw - 1)
+                val x0 = mx.toInt().coerceIn(0, mw - 1)
+                val x1 = (x0 + 1).coerceAtMost(mw - 1)
+                val wx = mx - x0
+
+                val c00 = rawConf[y0 * mw + x0]
+                val c10 = rawConf[y0 * mw + x1]
+                val c01 = rawConf[y1 * mw + x0]
+                val c11 = rawConf[y1 * mw + x1]
+
+                val top = c00 + (c10 - c00) * wx
+                val bot = c01 + (c11 - c01) * wx
+                var conf = top + (bot - top) * wy
+
                 if (suppressRightChibi && nx > 0.77f && (y.toFloat() / h.toFloat()) > 0.30f) {
                     conf *= 0.15f
                 }
