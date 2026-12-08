@@ -114,8 +114,8 @@ object SmartShoppingIntentDetector {
             if (base != null && base in 1..500) return base * 1000
         }
 
-        val directMatch = Regex("(?:₹|rs\\.?|inr|under|below|within|budget|ke\\s+andar|takar\\s+moddhe|के\\s+अंदर|টাকার\\s+মধ্যে)\\s*([0-9][0-9,]{2,6})", RegexOption.IGNORE_CASE).find(input)
-            ?: Regex("([0-9][0-9,]{2,6})\\s*(?:rupees|rs|inr|taka|টাকা|रुपये|के\\s+अंदर)", RegexOption.IGNORE_CASE).find(input)
+        val directMatch = Regex("(?:₹|rs\\.?|inr|under|below|within|budget|around|upto)\\s*([0-9][0-9,]{2,6})", RegexOption.IGNORE_CASE).find(input)
+            ?: Regex("([0-9][0-9,]{2,6})\\s*(?:rupees|rs|inr|taka|ke\\s+andar|takar\\s+moddhe|টাকার\\s+মধ্যে|টাকা|रुपये|के\\s+अंदर|तक)", RegexOption.IGNORE_CASE).find(input)
         if (directMatch != null) {
             val num = directMatch.groupValues[1].replace(",", "").toIntOrNull()
             if (num != null && num in 100..10_000_000) return num
