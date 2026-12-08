@@ -1,0 +1,41 @@
+{
+  "id": "character_08",
+  "name": "Alya Summer Dress",
+  "subtitle": "Rigged Full-Body Character • Background-Free White Gown",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.png",
+  "sprite": "preview.png",
+  "auraColor": "#60A5FA",
+  "rig": {
+    "spineX": 0.494,
+    "neckY": 0.194,
+    "eyeLeftX": 0.455,
+    "eyeLeftY": 0.132,
+    "eyeRightX": 0.533,
+    "eyeRightY": 0.132,
+    "eyeW": 0.046,
+    "eyeH": 0.017,
+    "mouthX": 0.494,
+    "mouthY": 0.165,
+    "mouthW": 0.036,
+    "mouthH": 0.011,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

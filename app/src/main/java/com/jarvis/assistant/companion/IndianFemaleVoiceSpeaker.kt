@@ -286,17 +286,21 @@ object IndianFemaleVoiceSpeaker {
                             val slice = spokenText.substring(start, end)
                             val visemes = VisemeLipSyncEngine.extractVisemesFromText(slice)
                             if (visemes.isEmpty()) return
-                            val stepMs = (slice.length * 42L).coerceIn(45L, 260L) / visemes.size.coerceAtLeast(1)
-                            Thread {
-                                for (v in visemes) {
-                                    if (!isAndroidTtsSpeaking || currentActiveUtteranceId != utteranceId) break
-                                    val intensity = if (v == MouthViseme.SIL) 0f else 0.72f
-                                    CharacterStateEngine.onExternalVisemeFrame(
-                                        VisemeFrame(viseme = v, intensity = intensity)
-                                    )
-                                    try { Thread.sleep(stepMs.coerceIn(30L, 90L)) } catch (_: InterruptedException) { break }
-                                }
-                            }.apply { isDaemon = true; start() }
+                            stopTtsVisemeDriver()
+                            val stepMs = (slice.length * 44L).coerceIn(55L, 320L) / visemes.size.coerceAtLeast(1)
+                            synchronized(ttsVisemeLock) {
+                                ttsVisemeThread = Thread {
+                                    for (v in visemes) {
+                                        if (Thread.currentThread().isInterrupted || !isAndroidTtsSpeaking || currentActiveUtteranceId != utteranceId) break
+                                        val effectiveViseme = if (v == MouthViseme.SIL) MouthViseme.AA else v
+                                        val intensity = if (v == MouthViseme.SIL) 0.28f else 0.78f
+                                        CharacterStateEngine.onExternalVisemeFrame(
+                                            VisemeFrame(viseme = effectiveViseme, intensity = intensity)
+                                        )
+                                        try { Thread.sleep(stepMs.coerceIn(32L, 95L)) } catch (_: InterruptedException) { break }
+                                    }
+                                }.apply { isDaemon = true; start() }
+                            }
                         }
 
                         override fun onDone(utteranceId: String?) {

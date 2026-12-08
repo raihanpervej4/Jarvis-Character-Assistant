@@ -1,0 +1,41 @@
+{
+  "id": "character_11",
+  "name": "Alya Modern Streetwear",
+  "subtitle": "Rigged Character • Background-Free Jacket & Crossbody",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.png",
+  "sprite": "preview.png",
+  "auraColor": "#38BDF8",
+  "rig": {
+    "spineX": 0.525,
+    "neckY": 0.236,
+    "eyeLeftX": 0.504,
+    "eyeLeftY": 0.171,
+    "eyeRightX": 0.578,
+    "eyeRightY": 0.170,
+    "eyeW": 0.048,
+    "eyeH": 0.017,
+    "mouthX": 0.556,
+    "mouthY": 0.204,
+    "mouthW": 0.032,
+    "mouthH": 0.011,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

@@ -429,7 +429,12 @@ class AvatarCharacterView @JvmOverloads constructor(
     }
 
     fun setAudioData(amp: Float, pitchHz: Float, bass: Float, mid: Float, high: Float) {
-        targetAmp = amp.coerceIn(0f, 1f)
+        val cleanAmp = amp.coerceIn(0f, 1f)
+        // Never allow silent mic/stream idle packets to clobber active TTS/MP3 viseme lip movement
+        if (cleanAmp < 0.02f && targetViseme != MouthViseme.SIL && targetVisemeIntensity > 0.02f) {
+            return
+        }
+        targetAmp = cleanAmp
         targetPitch = pitchHz.coerceIn(80f, 3500f)
         targetBass = bass.coerceIn(0f, 1f)
         targetMid = mid.coerceIn(0f, 1f)
@@ -599,18 +604,21 @@ class AvatarCharacterView @JvmOverloads constructor(
 
         val tgtMouthOpen = if (isSpeaking && lipAllowed) {
             if (targetViseme != MouthViseme.SIL && targetVisemeIntensity > 0.02f) {
-                (targetViseme.openAmount * (0.48f + targetVisemeIntensity * 0.65f) * customization.lipSyncSensitivity)
-                    .coerceIn(0f, 1.0f)
+                (targetViseme.openAmount * (0.54f + targetVisemeIntensity * 0.62f) * customization.lipSyncSensitivity)
+                    .coerceIn(0.10f, 1.0f)
             } else {
-                if (smoothAmp > speechPeakEnv) speechPeakEnv += (smoothAmp - speechPeakEnv) * 0.25f
-                else speechPeakEnv = max(0.32f, speechPeakEnv * 0.992f)
+                if (smoothAmp > speechPeakEnv) speechPeakEnv += (smoothAmp - speechPeakEnv) * 0.28f
+                else speechPeakEnv = max(0.28f, speechPeakEnv * 0.992f)
                 if (smoothAmp < speechFloorEnv) speechFloorEnv += (smoothAmp - speechFloorEnv) * 0.25f
                 else speechFloorEnv += (smoothAmp - speechFloorEnv) * 0.025f
-                val span = max(0.18f, speechPeakEnv - speechFloorEnv * 0.6f)
-                val normAmp = ((smoothAmp - speechFloorEnv * 0.55f) / span).coerceIn(0f, 1.05f)
-                val vowelBoost = (smoothMid * 0.42f + smoothBass * 0.34f - smoothHigh * 0.26f).coerceIn(-0.22f, 0.30f)
-                val raw = (normAmp * 0.78f + vowelBoost) * customization.lipSyncSensitivity
-                if (smoothAmp < 0.04f) 0f else raw.coerceIn(0f, 0.96f)
+                val span = max(0.14f, speechPeakEnv - speechFloorEnv * 0.6f)
+                val normAmp = ((smoothAmp - speechFloorEnv * 0.45f) / span).coerceIn(0f, 1.05f)
+                val vowelBoost = (smoothMid * 0.45f + smoothBass * 0.35f - smoothHigh * 0.24f).coerceIn(-0.20f, 0.32f)
+                val raw = (normAmp * 0.84f + vowelBoost) * customization.lipSyncSensitivity
+                // Keep natural speech articulation alive throughout SPEAKING state even on soft TTS/PCM passages;
+                // closes cleanly to 0f the instant state transitions out of SPEAKING.
+                val cadenceFloor = 0.12f + 0.14f * abs(sin(t * 11.5f))
+                if (smoothAmp >= 0.015f) max(raw, cadenceFloor).coerceIn(0f, 0.98f) else cadenceFloor
             }
         } else {
             speechPeakEnv = 0.45f

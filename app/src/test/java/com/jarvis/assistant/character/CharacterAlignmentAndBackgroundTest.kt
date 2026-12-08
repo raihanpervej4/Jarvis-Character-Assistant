@@ -36,7 +36,7 @@ class CharacterAlignmentAndBackgroundTest {
     }
 
     @Test
-    fun allEightCharactersHaveValidDistinctRigsBlinkingAndLipSync() {
+    fun allTwelveCharactersHaveValidDistinctRigsBlinkingAndLipSync() {
         val ids = listOf(
             "myra_default",
             "character_01",
@@ -45,13 +45,19 @@ class CharacterAlignmentAndBackgroundTest {
             "character_04",
             "character_05",
             "character_06",
-            "character_07"
+            "character_07",
+            "character_08",
+            "character_09",
+            "character_10",
+            "character_11"
         )
         val rigs = ids.map { id ->
             val tpl = parseBundledTemplate(id)
             assertTrue("Validation warnings on $id: ${tpl.validationWarnings}", tpl.validationWarnings.isEmpty())
             assertTrue("$id must enable blinking", tpl.capabilities.supportsBlinking)
             assertTrue("$id must enable lipSync", tpl.capabilities.supportsLipSync)
+            assertTrue("$id rig must enable hasBlinking", tpl.effectiveRig.hasBlinking)
+            assertTrue("$id rig must enable hasMouthOverlay", tpl.effectiveRig.hasMouthOverlay)
 
             val rig = AvatarPositionController.sanitizeRig(tpl.effectiveRig)
             assertTrue("$id mouthY (${rig.mouthY}) must be below eyeLeftY (${rig.eyeLeftY})", rig.mouthY > rig.eyeLeftY)
@@ -65,22 +71,26 @@ class CharacterAlignmentAndBackgroundTest {
         // Non-default characters must preserve their own independent facial geometry rather than cloning myra_default
         val defaultMouthY = rigs.getValue("myra_default").mouthY
         val distinctMouthPositions = rigs.values.map { it.mouthY }.distinct().size
-        assertTrue("Templates must maintain per-character mouth positions", distinctMouthPositions >= 6)
+        assertTrue("Templates must maintain per-character mouth positions", distinctMouthPositions >= 10)
         assertTrue("character_01 mouthY differs from myra_default", kotlin.math.abs(rigs.getValue("character_01").mouthY - defaultMouthY) > 0.01f)
-        assertTrue("character_07 mouthY differs from myra_default", kotlin.math.abs(rigs.getValue("character_07").mouthY - defaultMouthY) > 0.02f)
+        assertTrue("character_10 mouthY differs from myra_default", kotlin.math.abs(rigs.getValue("character_10").mouthY - defaultMouthY) > 0.10f)
     }
 
     @Test
-    fun sheruBhaiUsesTransparentPngCutoutWithoutPalaceJpg() {
+    fun sheruAndNewCutoutsUseTransparentPngs() {
         val sheruDir = File(resolveCharactersRoot(), "character_07")
         val pngFile = File(sheruDir, "preview.png")
         val oldJpg = File(sheruDir, "preview.jpg")
         assertTrue("character_07/preview.png cutout must exist", pngFile.exists() && pngFile.length() > 10_000L)
         assertFalse("Old palace background character_07/preview.jpg must be removed", oldJpg.exists())
 
-        val tpl = parseBundledTemplate("character_07")
-        assertEquals("preview.png", tpl.files.previewFile)
-        assertEquals("preview.png", tpl.files.spriteFile)
+        for (id in listOf("character_07", "character_08", "character_09", "character_10", "character_11")) {
+            val f = File(resolveCharactersRoot(), "$id/preview.png")
+            assertTrue("$id/preview.png cutout must exist", f.exists() && f.length() > 10_000L)
+            val tpl = parseBundledTemplate(id)
+            assertEquals("preview.png", tpl.files.previewFile)
+            assertEquals("preview.png", tpl.files.spriteFile)
+        }
     }
 
     @Test

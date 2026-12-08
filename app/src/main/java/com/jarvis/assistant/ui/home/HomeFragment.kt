@@ -292,10 +292,16 @@ class HomeFragment : Fragment() {
 
                 launch {
                     viewModel.audioFrequency.collect { freq ->
-                        binding.avatarCharacterView.setAudioData(freq)
+                        val extSpeaking = CharacterStateEngine.engineState.value == com.jarvis.assistant.character.CharacterEngineState.SPEAKING &&
+                            currentActiveState != ConversationState.SPEAKING
+                        if (!extSpeaking) {
+                            binding.avatarCharacterView.setAudioData(freq)
+                        }
                         val waveLevel = if (currentActiveState == ConversationState.SPEAKING ||
                             currentActiveState == ConversationState.LISTENING
-                        ) freq.amplitude else 0f
+                        ) freq.amplitude else if (extSpeaking) {
+                            CharacterStateEngine.visemeFrame.value.intensity.coerceAtLeast(0.35f)
+                        } else 0f
                         binding.audioWaveView.setLevel(waveLevel)
 
                         if (currentSessionOn && !currentMuted &&

@@ -1,0 +1,41 @@
+{
+  "id": "character_10",
+  "name": "Alya Blazer Blush",
+  "subtitle": "Rigged Portrait Character • Background-Free School Uniform",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.png",
+  "sprite": "preview.png",
+  "auraColor": "#F43F5E",
+  "rig": {
+    "spineX": 0.530,
+    "neckY": 0.436,
+    "eyeLeftX": 0.436,
+    "eyeLeftY": 0.324,
+    "eyeRightX": 0.616,
+    "eyeRightY": 0.304,
+    "eyeW": 0.098,
+    "eyeH": 0.036,
+    "mouthX": 0.542,
+    "mouthY": 0.383,
+    "mouthW": 0.038,
+    "mouthH": 0.014,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}

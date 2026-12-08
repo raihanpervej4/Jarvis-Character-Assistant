@@ -1,0 +1,41 @@
+{
+  "id": "character_09",
+  "name": "Miko School Uniform",
+  "subtitle": "Rigged Full-Body Character • Background-Free Cardigan Knit",
+  "format": "mesh_rigged_2d",
+  "preview": "preview.png",
+  "sprite": "preview.png",
+  "auraColor": "#F59E0B",
+  "rig": {
+    "spineX": 0.475,
+    "neckY": 0.218,
+    "eyeLeftX": 0.398,
+    "eyeLeftY": 0.155,
+    "eyeRightX": 0.464,
+    "eyeRightY": 0.162,
+    "eyeW": 0.042,
+    "eyeH": 0.018,
+    "mouthX": 0.409,
+    "mouthY": 0.188,
+    "mouthW": 0.028,
+    "mouthH": 0.010,
+    "hasHairPhysics": true,
+    "hasClothPhysics": true,
+    "hasBlinking": true,
+    "hasGaze": true,
+    "hasMouthOverlay": true
+  },
+  "capabilities": {
+    "lipSync": true,
+    "idleAnimation": true,
+    "speakingAnimation": true,
+    "listeningAnimation": true,
+    "thinkingAnimation": true,
+    "expressions": ["HAPPY", "NEUTRAL", "THINKING", "LISTENING", "SURPRISED", "EXCITED", "SAD", "CONFUSED"],
+    "scaleEdit": true,
+    "positionEdit": true,
+    "speedEdit": true,
+    "transitionEdit": true,
+    "soundAssets": false
+  }
+}
