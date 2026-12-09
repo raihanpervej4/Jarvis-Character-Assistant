@@ -46,6 +46,7 @@ class AppPreferences(context: Context) {
         private const val KEY_VOICE = "key_voice"
         private const val KEY_STAGE_VOICE_SELECTED = "key_stage_voice_selected"
         private const val KEY_PERSONALITY = "key_personality"
+        private const val KEY_ASSISTANT_MOOD = "key_assistant_mood"
         private const val KEY_USER_NAME = "key_user_name"
         private const val KEY_MIC_MUTED = "key_mic_muted"
         private const val KEY_CHAT_HISTORY = "key_chat_history"
@@ -309,6 +310,10 @@ class AppPreferences(context: Context) {
     var personality: String
         get() = prefs.getString(KEY_PERSONALITY, GeminiConstants.PERSONALITY_ASSISTANT) ?: GeminiConstants.PERSONALITY_ASSISTANT
         set(value) = prefs.edit().putString(KEY_PERSONALITY, value).apply()
+
+    var assistantMood: String
+        get() = prefs.getString(KEY_ASSISTANT_MOOD, "Auto") ?: "Auto"
+        set(value) = prefs.edit().putString(KEY_ASSISTANT_MOOD, value.trim().ifBlank { "Auto" }).apply()
 
     var userName: String
         get() {

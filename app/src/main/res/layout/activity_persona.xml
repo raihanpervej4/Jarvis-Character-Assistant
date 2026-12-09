@@ -759,6 +759,103 @@
                 </com.google.android.material.textfield.TextInputLayout>
             </LinearLayout>
 
+            <!-- Response Mood Selection Card -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Response Mood"
+                android:textColor="?attr/themeTextMuted"
+                android:textSize="13sp"
+                android:fontFamily="sans-serif-medium"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <RadioGroup
+                android:id="@+id/rgMoodGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_jarvis_card"
+                android:padding="14dp"
+                android:layout_marginBottom="20dp">
+
+                <RadioButton
+                    android:id="@+id/rbMoodAuto"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Auto Adaptive (Matches Context Naturally)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+
+                <RadioButton
+                    android:id="@+id/rbMoodFriendly"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Friendly (Warm, Supportive &amp; Welcoming)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+
+                <RadioButton
+                    android:id="@+id/rbMoodFunny"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Funny (Spontaneous Humor &amp; Jokes)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+
+                <RadioButton
+                    android:id="@+id/rbMoodSarcastic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Sarcastic (Sharp Dry Wit &amp; Comebacks)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+
+                <RadioButton
+                    android:id="@+id/rbMoodSerious"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Serious (Focused, Calm &amp; Practical)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+
+                <RadioButton
+                    android:id="@+id/rbMoodCaring"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Caring (Gentle, Empathetic &amp; Attentive)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+
+                <RadioButton
+                    android:id="@+id/rbMoodPlayful"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Playful (Light Teasing &amp; Bubbly Energy)"
+                    android:textColor="?attr/themeTextPrimary"
+                    android:textSize="13sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp" />
+            </RadioGroup>
+
             <!-- Voice Selection Card -->
             <TextView
                 android:layout_width="wrap_content"

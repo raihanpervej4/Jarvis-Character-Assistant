@@ -4,6 +4,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 enum class ActivationTrigger {
     APP_LAUNCH,
+    START_BUTTON,
     WAKE_WORD
 }
 
@@ -29,6 +30,7 @@ class GreetingManager(private val store: PersonalityStore) {
 
         private const val LONG_ABSENCE_THRESHOLD_MS = 18L * 60L * 60L * 1000L // 18 hours
         private const val DUPLICATE_LAUNCH_COOLDOWN_MS = 25_000L
+        private const val START_BUTTON_COOLDOWN_MS = 2_000L
         private const val WAKE_COOLDOWN_MS = 8_000L
         private const val HISTORY_SIZE = 7
         private const val DELIM = "|"
@@ -116,6 +118,10 @@ class GreetingManager(private val store: PersonalityStore) {
             if (trigger == ActivationTrigger.APP_LAUNCH) {
                 if (inProcessLaunchGreeted.get()) return null
                 if (lastSpokenAt > 0L && (nowMs - lastSpokenAt) < DUPLICATE_LAUNCH_COOLDOWN_MS) {
+                    return null
+                }
+            } else if (trigger == ActivationTrigger.START_BUTTON) {
+                if (lastSpokenAt > 0L && (nowMs - lastSpokenAt) < START_BUTTON_COOLDOWN_MS) {
                     return null
                 }
             } else {

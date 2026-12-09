@@ -61,7 +61,32 @@ class PersonaActivity : AppCompatActivity() {
             selectVoice(preferences.voice)
         }
         updatePersonaPreview()
+        selectMoodRadio(preferences.assistantMood)
         binding.scrollPersona.post { binding.scrollPersona.scrollTo(0, 0) }
+    }
+
+    private fun selectMoodRadio(moodKey: String) {
+        when (com.jarvis.assistant.personality.AssistantMood.fromKey(moodKey)) {
+            com.jarvis.assistant.personality.AssistantMood.FRIENDLY -> binding.rbMoodFriendly.isChecked = true
+            com.jarvis.assistant.personality.AssistantMood.FUNNY -> binding.rbMoodFunny.isChecked = true
+            com.jarvis.assistant.personality.AssistantMood.SARCASTIC -> binding.rbMoodSarcastic.isChecked = true
+            com.jarvis.assistant.personality.AssistantMood.SERIOUS -> binding.rbMoodSerious.isChecked = true
+            com.jarvis.assistant.personality.AssistantMood.CARING -> binding.rbMoodCaring.isChecked = true
+            com.jarvis.assistant.personality.AssistantMood.PLAYFUL -> binding.rbMoodPlayful.isChecked = true
+            else -> binding.rbMoodAuto.isChecked = true
+        }
+    }
+
+    private fun getSelectedMoodKey(): String {
+        return when {
+            binding.rbMoodFriendly.isChecked -> "Friendly"
+            binding.rbMoodFunny.isChecked -> "Funny"
+            binding.rbMoodSarcastic.isChecked -> "Sarcastic"
+            binding.rbMoodSerious.isChecked -> "Serious"
+            binding.rbMoodCaring.isChecked -> "Caring"
+            binding.rbMoodPlayful.isChecked -> "Playful"
+            else -> "Auto"
+        }
     }
 
     private fun setupListeners() {
@@ -267,6 +292,10 @@ class PersonaActivity : AppCompatActivity() {
         } else if (!isCryingSelected && !isSukunaSelected) {
             preferences.elevenLabsLiveEnabled = false
         }
+
+        val selectedMoodKey = getSelectedMoodKey()
+        preferences.assistantMood = selectedMoodKey
+        JarvisApp.instance.personalityManager.setPreferredMood(selectedMoodKey)
 
         // Strictly isolate conversation context, update mode + chosen voice, and restart running session immediately.
         com.jarvis.assistant.ai.ModeManager.switchMode(

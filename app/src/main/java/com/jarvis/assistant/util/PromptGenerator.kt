@@ -252,17 +252,17 @@ object PromptGenerator {
         }
 
         val behaviourDirective = com.jarvis.assistant.ai.HumanBehaviourEngine.buildPromptDirective()
+        val pm = com.jarvis.assistant.personality.PersonalityManager.getIfInitialized()
         val alwaysActivePersonality = if (personality == GeminiConstants.PERSONALITY_ULTRA_ROAST) {
-            ""
+            pm?.let {
+                "[ACTIVE RESPONSE MOOD]: ${it.moodAnalyzer.moodPromptDirective(it.activeResponseMood.value)}"
+            }.orEmpty()
         } else {
-            com.jarvis.assistant.personality.PersonalityManager
-                .getIfInitialized()
-                ?.buildAlwaysActivePromptBlock(
-                    activeLanguagePref = language,
-                    configuredUserName = userName,
-                    activeModePersona = personality
-                )
-                .orEmpty()
+            pm?.buildAlwaysActivePromptBlock(
+                activeLanguagePref = language,
+                configuredUserName = userName,
+                activeModePersona = personality
+            ).orEmpty()
         }
 
         val fullIntroPrefix = """

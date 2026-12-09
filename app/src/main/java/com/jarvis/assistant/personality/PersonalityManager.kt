@@ -39,6 +39,21 @@ class PersonalityManager(
     private val _currentMood = MutableStateFlow(MoodState.NEUTRAL)
     val currentMood: StateFlow<MoodState> = _currentMood.asStateFlow()
 
+    private val _preferredMood = MutableStateFlow(AssistantMood.AUTO)
+    val preferredMood: StateFlow<AssistantMood> = _preferredMood.asStateFlow()
+
+    private val _activeResponseMood = MutableStateFlow(AssistantMood.FRIENDLY)
+    val activeResponseMood: StateFlow<AssistantMood> = _activeResponseMood.asStateFlow()
+
+    private val _activeSessionPersonality = MutableStateFlow(GeminiConstants.PERSONALITY_ASSISTANT)
+    val activeSessionPersonality: StateFlow<String> = _activeSessionPersonality.asStateFlow()
+
+    private val _isSessionActivated = MutableStateFlow(false)
+    val isSessionActivated: StateFlow<Boolean> = _isSessionActivated.asStateFlow()
+
+    @Volatile
+    private var lastGreetingSessionToken: String = ""
+
     companion object {
         @Volatile
         private var sharedInstance: PersonalityManager? = null
@@ -112,16 +127,99 @@ class PersonalityManager(
         return line
     }
 
+    fun setPreferredMood(moodKeyOrLabel: String) {
+        val parsed = AssistantMood.fromKey(moodKeyOrLabel)
+        _preferredMood.value = parsed
+        val resolved = if (parsed == AssistantMood.AUTO) {
+            moodAnalyzer.resolveResponseMood(AssistantMood.AUTO, _currentMood.value)
+        } else {
+            parsed
+        }
+        _activeResponseMood.value = resolved
+        syncResponseMoodToBehaviourEngine(resolved)
+    }
+
+    /**
+     * Initializes Personality & Mood cleanly upon explicit START activation (button or wake-word)
+     * and generates ONE natural, non-repeating personalized greeting ready for immediate TTS playback.
+     */
+    fun activateOnSessionStart(
+        personality: String,
+        moodPref: String = "Auto",
+        userName: String = "",
+        languagePref: String = "",
+        wakeTriggered: Boolean = false,
+        sessionToken: String = "${System.currentTimeMillis()}"
+    ): String? {
+        val cleanPersona = personality.ifBlank { GeminiConstants.PERSONALITY_ASSISTANT }
+        _activeSessionPersonality.value = cleanPersona
+
+        if (userName.isNotBlank()) {
+            contextManager.setPreferredName(userName)
+        }
+        silenceDetectionManager.onSessionReset()
+
+        val chosenPref = AssistantMood.fromKey(moodPref)
+        _preferredMood.value = chosenPref
+        val initialResponseMood = if (chosenPref != AssistantMood.AUTO) {
+            chosenPref
+        } else {
+            defaultMoodForPersonality(cleanPersona)
+        }
+        _activeResponseMood.value = initialResponseMood
+        _isSessionActivated.value = true
+        syncResponseMoodToBehaviourEngine(initialResponseMood)
+
+        // Never duplicate greeting for the same activation token (e.g. mic mute/unmute or listen cycle)
+        if (lastGreetingSessionToken == sessionToken && sessionToken.isNotBlank()) {
+            return null
+        }
+        lastGreetingSessionToken = sessionToken
+
+        val lang = moodAnalyzer.detectLanguage("", languagePref)
+        val trigger = if (wakeTriggered) ActivationTrigger.WAKE_WORD else ActivationTrigger.START_BUTTON
+        val baseGreeting = greetingManager.nextGreetingIfAllowed(
+            trigger = trigger,
+            hourOfDay = hourProvider(),
+            nowMs = timeProvider(),
+            language = lang,
+            isRecreatedLifecycle = false
+        )
+
+        val personalized = personalizeGreeting(
+            baseGreeting = baseGreeting,
+            personality = cleanPersona,
+            mood = initialResponseMood,
+            userName = userName.ifBlank { contextManager.getPreferredName() },
+            language = lang
+        )
+        if (personalized.isNotBlank()) {
+            variationManager.recordSpokenResponse(personalized)
+            return personalized
+        }
+        return null
+    }
+
+    fun deactivateSession() {
+        _isSessionActivated.value = false
+        lastGreetingSessionToken = ""
+        silenceDetectionManager.onSessionReset()
+    }
+
     fun onSessionStarted() {
         silenceDetectionManager.onSessionReset()
+        _isSessionActivated.value = true
     }
 
     fun onUserUtterance(userText: String, activeLanguagePref: String = ""): MoodAnalysis {
         val analysis = moodAnalyzer.analyze(userText, activeLanguagePref)
         _currentMood.value = analysis.mood
+        AssistantMood.detectExplicitCue(userText)?.let { _preferredMood.value = it }
+        val nextRespMood = moodAnalyzer.resolveResponseMood(_preferredMood.value, analysis.mood, userText)
+        _activeResponseMood.value = nextRespMood
         contextManager.recordUserUtterance(userText, analysis)
         silenceDetectionManager.onUserSpoke()
-        syncToHumanBehaviourEngine(analysis.mood)
+        syncToHumanBehaviourEngine(analysis.mood, nextRespMood)
         return analysis
     }
 
@@ -175,9 +273,15 @@ class PersonalityManager(
         }
 
         val mood = _currentMood.value
-        val addressRule = if (activeModePersona == GeminiConstants.PERSONALITY_GIRLFRIEND ||
-            activeModePersona == GeminiConstants.PERSONALITY_ANGRY_GF ||
-            activeModePersona == GeminiConstants.PERSONALITY_BOYFRIEND
+        val lockedPersona = if (_isSessionActivated.value && _activeSessionPersonality.value.isNotBlank()) {
+            _activeSessionPersonality.value
+        } else {
+            activeModePersona.ifBlank { GeminiConstants.PERSONALITY_ASSISTANT }
+        }
+        val activeMood = _activeResponseMood.value
+        val addressRule = if (lockedPersona == GeminiConstants.PERSONALITY_GIRLFRIEND ||
+            lockedPersona == GeminiConstants.PERSONALITY_ANGRY_GF ||
+            lockedPersona == GeminiConstants.PERSONALITY_BOYFRIEND
         ) {
             "Follow active relationship mode's address rules while staying completely natural and human."
         } else {
@@ -209,14 +313,71 @@ class PersonalityManager(
             "\n- RECENT DIALOGUE HISTORY (DO NOT REPEAT): ${recentAvoid.joinToString(" | ")}"
         } else ""
 
+        val responseMoodDirective = moodAnalyzer.moodPromptDirective(activeMood)
         return """
 [MYRA ALWAYS-ACTIVE HUMAN PERSONALITY ENGINE]:
+- Locked Active Personality Throughout Session: $lockedPersona (maintain this exact personality steadily on every turn until changed by the user).
+- Active Response Mood: $responseMoodDirective
 - Core Nature: Natural, warm, sharp, mildly witty human-like companion who avoids stiff robotic templates, connects thoughts smoothly, and handles incomplete user sentences effortlessly.
 - Address Style: $addressRule
 - Language Rule: $languageRule
-- Mood & Context Awareness: $moodGuidance
+- User Context & Mood Awareness: $moodGuidance
 ${contextManager.buildPromptSummary()}$avoidBlock
         """.trimIndent()
+    }
+
+    private fun defaultMoodForPersonality(persona: String): AssistantMood {
+        return when (persona) {
+            GeminiConstants.PERSONALITY_ULTRA_ROAST -> AssistantMood.FUNNY
+            GeminiConstants.PERSONALITY_ANGRY_GF -> AssistantMood.SARCASTIC
+            GeminiConstants.PERSONALITY_GIRLFRIEND, GeminiConstants.PERSONALITY_BOYFRIEND -> AssistantMood.CARING
+            GeminiConstants.PERSONALITY_TECHGPT_X, GeminiConstants.PERSONALITY_PROFESSIONAL, GeminiConstants.PERSONALITY_FOCUS -> AssistantMood.SERIOUS
+            else -> AssistantMood.FRIENDLY
+        }
+    }
+
+    private fun personalizeGreeting(
+        baseGreeting: String?,
+        personality: String,
+        mood: AssistantMood,
+        userName: String,
+        language: ConversationLanguage
+    ): String {
+        val addr = userName.ifBlank { "Raihan Sir" }
+        when (personality) {
+            GeminiConstants.PERSONALITY_GIRLFRIEND -> {
+                return when (language) {
+                    ConversationLanguage.BENGALI -> "হ্যালো জান... আমি তোমারই অপেক্ষা করছিলাম। কেমন আছো এখন?"
+                    ConversationLanguage.ENGLISH -> "Hey jaan... I was waiting for you. How are you feeling right now?"
+                    ConversationLanguage.HINGLISH -> "Hello jaan... main kab se aapka wait kar rahi thi. Kaise ho abhi?"
+                }
+            }
+            GeminiConstants.PERSONALITY_ANGRY_GF -> {
+                return when (language) {
+                    ConversationLanguage.BENGALI -> "আচ্ছা, অবশেষে মনে পড়লো আমার কথা? বলো, কী দরকার এখন?"
+                    ConversationLanguage.ENGLISH -> "Oh look who finally decided to start talking. What's up?"
+                    ConversationLanguage.HINGLISH -> "Accha, finally yaad aa gayi aapko? Bataiye kya kaam hai abhi?"
+                }
+            }
+            GeminiConstants.PERSONALITY_ULTRA_ROAST -> {
+                return when (language) {
+                    ConversationLanguage.BENGALI -> "আরে বস $addr! আজ আবার কী ধামাকা করতে এলে? বলো, শুনি!"
+                    else -> "Arey $addr Boss! Aaj phir kya naya kaand karne ka mood hai? Bolo jaldi!"
+                }
+            }
+        }
+
+        if (!baseGreeting.isNullOrBlank()) {
+            return when (mood) {
+                AssistantMood.FUNNY -> "$baseGreeting Aaj kaam karte hain ya thodi masti?"
+                AssistantMood.SARCASTIC -> "Lo ji $addr aa gaye! Boliye Boss, aaj kaunsa impossible kaam karwana hai?"
+                AssistantMood.SERIOUS -> "Hello $addr. System ready hai—bataiye aaj kis topic par kaam karna hai?"
+                AssistantMood.CARING -> "Hello $addr, sab theek hai na? Aaram se bataiye, aaj main aapki kya madad karoon?"
+                AssistantMood.PLAYFUL -> "Yay $addr! Chaliye shuru karte hain—aaj kuch interesting karte hain!"
+                else -> baseGreeting
+            }
+        }
+        return "Hello $addr! Aapka MYRA taiyaar hai, bataiye aaj kya karna hai?"
     }
 
     fun clearAllPersonalityData() {
@@ -225,16 +386,36 @@ ${contextManager.buildPromptSummary()}$avoidBlock
         contextManager.clearContext()
         silenceDetectionManager.onSessionReset()
         _currentMood.value = MoodState.NEUTRAL
+        _preferredMood.value = AssistantMood.AUTO
+        _activeResponseMood.value = AssistantMood.FRIENDLY
+        _isSessionActivated.value = false
+        lastGreetingSessionToken = ""
     }
 
-    private fun syncToHumanBehaviourEngine(mood: MoodState) {
+    private fun syncResponseMoodToBehaviourEngine(mood: AssistantMood) {
+        val mapped = when (mood) {
+            AssistantMood.FRIENDLY -> ConversationalEmotion.HAPPY
+            AssistantMood.FUNNY, AssistantMood.PLAYFUL, AssistantMood.SARCASTIC -> ConversationalEmotion.TEASING
+            AssistantMood.SERIOUS -> ConversationalEmotion.CURIOUS
+            AssistantMood.CARING -> ConversationalEmotion.SAD
+            AssistantMood.AUTO -> ConversationalEmotion.NEUTRAL
+        }
+        HumanBehaviourEngine.syncMoodState(mapped)
+    }
+
+    private fun syncToHumanBehaviourEngine(mood: MoodState, responseMood: AssistantMood = _activeResponseMood.value) {
         val mapped = when (mood) {
             MoodState.HAPPY -> ConversationalEmotion.HAPPY
             MoodState.SAD -> ConversationalEmotion.SAD
             MoodState.ANGRY -> ConversationalEmotion.FRUSTRATED
             MoodState.PLAYFUL -> ConversationalEmotion.TEASING
             MoodState.SERIOUS, MoodState.BUSY -> ConversationalEmotion.CURIOUS
-            MoodState.NEUTRAL -> ConversationalEmotion.NEUTRAL
+            MoodState.NEUTRAL -> when (responseMood) {
+                AssistantMood.FUNNY, AssistantMood.PLAYFUL, AssistantMood.SARCASTIC -> ConversationalEmotion.TEASING
+                AssistantMood.SERIOUS -> ConversationalEmotion.CURIOUS
+                AssistantMood.CARING -> ConversationalEmotion.SAD
+                else -> ConversationalEmotion.NEUTRAL
+            }
         }
         HumanBehaviourEngine.syncMoodState(mapped)
     }

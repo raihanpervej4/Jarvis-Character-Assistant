@@ -12,6 +12,49 @@ enum class MoodState(val label: String) {
     NEUTRAL("Calm & Natural")
 }
 
+/**
+ * Assistant conversational response mood that directly shapes LLM replies,
+ * startup greeting tone, and expressive delivery across the conversation.
+ */
+enum class AssistantMood(val label: String, val key: String) {
+    AUTO("Auto Adaptive", "Auto"),
+    FRIENDLY("Friendly", "Friendly"),
+    FUNNY("Funny", "Funny"),
+    SARCASTIC("Sarcastic", "Sarcastic"),
+    SERIOUS("Serious", "Serious"),
+    CARING("Caring", "Caring"),
+    PLAYFUL("Playful", "Playful");
+
+    companion object {
+        fun fromKey(raw: String?): AssistantMood {
+            val clean = raw?.trim().orEmpty()
+            return values().firstOrNull {
+                it.key.equals(clean, ignoreCase = true) || it.label.equals(clean, ignoreCase = true)
+            } ?: AUTO
+        }
+
+        fun detectExplicitCue(userText: String): AssistantMood? {
+            val lower = userText.trim().lowercase(Locale.ROOT)
+            if (lower.isBlank()) return null
+            return when {
+                listOf("sarcastic", "sarcasm", "taunt", "tanz", "taana", "roast me")
+                    .any { lower.contains(it) } -> SARCASTIC
+                listOf("be funny", "funny mood", "make me laugh", "hasao", "joke sunao", "comedy mood")
+                    .any { lower.contains(it) } -> FUNNY
+                listOf("be serious", "serious mood", "serious ho jao", "no jokes", "focus mode", "kaam ki baat")
+                    .any { lower.contains(it) } -> SERIOUS
+                listOf("be caring", "caring mood", "comfort me", "pyar se", "apnapan", "take care")
+                    .any { lower.contains(it) } -> CARING
+                listOf("be playful", "playful mood", "masti mood", "chhedo", "naughty mood")
+                    .any { lower.contains(it) } -> PLAYFUL
+                listOf("be friendly", "friendly mood", "normal mood", "dost ki tarah")
+                    .any { lower.contains(it) } -> FRIENDLY
+                else -> null
+            }
+        }
+    }
+}
+
 enum class ConversationLanguage(val code: String, val displayLabel: String) {
     HINGLISH("hi", "Hinglish"),
     BENGALI("bn", "Bengali"),
@@ -173,6 +216,55 @@ class MoodContextAnalyzer {
                 MoodState.SERIOUS -> "Samajh gayi Sir. Chaliye, is par dhyan se kaam karte hain."
                 MoodState.NEUTRAL -> "Haanji Boss, bataiye."
             }
+        }
+    }
+
+    /**
+     * Resolves the active AI response mood across the 6 core moods
+     * (Friendly, Funny, Sarcastic, Serious, Caring, Playful).
+     */
+    fun resolveResponseMood(
+        configuredMood: AssistantMood,
+        detectedUserMood: MoodState,
+        userText: String = ""
+    ): AssistantMood {
+        AssistantMood.detectExplicitCue(userText)?.let { return it }
+        if (configuredMood != AssistantMood.AUTO) return configuredMood
+
+        val lower = userText.lowercase(Locale.ROOT)
+        return when (detectedUserMood) {
+            MoodState.SAD, MoodState.ANGRY -> AssistantMood.CARING
+            MoodState.PLAYFUL -> if (listOf("kya yaar", "wah", "genuinely", "dram", "nautanki", "bakwas").any { lower.contains(it) }) {
+                AssistantMood.SARCASTIC
+            } else {
+                AssistantMood.PLAYFUL
+            }
+            MoodState.HAPPY -> if (listOf("haha", "lol", "joke", "maza", "funny").any { lower.contains(it) }) {
+                AssistantMood.FUNNY
+            } else {
+                AssistantMood.FRIENDLY
+            }
+            MoodState.SERIOUS, MoodState.BUSY -> AssistantMood.SERIOUS
+            MoodState.NEUTRAL -> AssistantMood.FRIENDLY
+        }
+    }
+
+    fun moodPromptDirective(mood: AssistantMood): String {
+        return when (mood) {
+            AssistantMood.FRIENDLY ->
+                "MOOD = FRIENDLY: Be genuinely warm, welcoming, upbeat, and approachable like a close, supportive friend. Use conversational ease and natural warmth."
+            AssistantMood.FUNNY ->
+                "MOOD = FUNNY: Bring effortless humor, clever punchlines, spontaneous relatable jokes, and upbeat comic timing into your reply while still answering the user clearly."
+            AssistantMood.SARCASTIC ->
+                "MOOD = SARCASTIC: Deliver sharp, dry, witty sarcasm, playful eye-roll humor, and clever teasing comebacks while staying respectful and still helpful."
+            AssistantMood.SERIOUS ->
+                "MOOD = SERIOUS: Stay calm, composed, grounded, analytical, and laser-focused. Skip fluff or jokes and give thoughtful, clear, structured answers."
+            AssistantMood.CARING ->
+                "MOOD = CARING: Be deeply gentle, nurturing, attentive, and emotionally supportive. Check on their comfort with genuine softness, warmth, and reassurance."
+            AssistantMood.PLAYFUL ->
+                "MOOD = PLAYFUL: Keep the vibe lively, charmingly teasing, spontaneous, and light-hearted with playful banter and bright energy."
+            AssistantMood.AUTO ->
+                "MOOD = ADAPTIVE FRIENDLY: Match conversational context warmly and naturally."
         }
     }
 

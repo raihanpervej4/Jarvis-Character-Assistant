@@ -150,10 +150,12 @@ class JarvisConversationService : Service() {
         fun interruptPlayback() {
             activeInstance?.let { service ->
                 val active = _conversationState.value == ConversationState.SPEAKING ||
+                    service.isStartupGreetingSpeaking ||
                     service.isElevenLabsTurnInProgress ||
                     com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking()
                 if (active) {
                     Log.i("JarvisService", "Manual interruption: stopping audio playback")
+                    service.isStartupGreetingSpeaking = false
                     service.elevenLabsTurnJob?.cancel()
                     service.elevenLabsTurnJob = null
                     service.isElevenLabsTurnInProgress = false
@@ -239,6 +241,7 @@ class JarvisConversationService : Service() {
             if (clean.isBlank()) return
             com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(clean)
             val app = JarvisApp.instance
+            app.personalityManager.onUserUtterance(clean, app.preferences.language)
             val instance = activeInstance
             val liveReady = instance != null && _isSessionOn.value && instance.liveWebSocket?.isSessionReady() == true
 
@@ -571,6 +574,12 @@ class JarvisConversationService : Service() {
     @Volatile
     private var hasAutoGreetedThisSession = false
     @Volatile
+    private var hasSpokenStartupGreetingForSession = false
+    @Volatile
+    private var isStartupGreetingSpeaking = false
+    @Volatile
+    private var lastSyncedResponseMood: com.jarvis.assistant.personality.AssistantMood? = null
+    @Volatile
     private var spontaneousSilentPauseCount = 0
     @Volatile
     private var userRequestedQuietInSession = false
@@ -793,7 +802,6 @@ class JarvisConversationService : Service() {
         if (_isSessionOn.value) return
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
         com.jarvis.assistant.ai.HumanBehaviourEngine.resetSessionContext()
-        (application as? JarvisApp)?.personalityManager?.onSessionStarted()
         isAutonomousContinuationTurn = false
         synchronized(autonomousAudioLock) {
             autonomousAudioBuffer.clear()
@@ -864,6 +872,8 @@ class JarvisConversationService : Service() {
         lastPlaybackEndTime = now
         lastOwnerVerifiedTimestamp = now
         hasAutoGreetedThisSession = false
+        hasSpokenStartupGreetingForSession = false
+        isStartupGreetingSpeaking = false
         spontaneousSilentPauseCount = 0
         userRequestedQuietInSession = false
         lastAutoPromptSentAtMs = 0L
@@ -877,6 +887,57 @@ class JarvisConversationService : Service() {
         setConversationState(ConversationState.IDLE)
         updateNotification()
         headsetAudioRouter?.start()
+
+        // Initialize AI Personality & Mood synchronously on START activation BEFORE launching TTS/mic/WebSocket
+        val activePersona = com.jarvis.assistant.ai.ModeManager.getActiveMode(preferences)
+        val startupGreeting = app.personalityManager.activateOnSessionStart(
+            personality = activePersona,
+            moodPref = preferences.assistantMood,
+            userName = preferences.userName,
+            languagePref = preferences.language,
+            wakeTriggered = wakeTriggered,
+            sessionToken = "start_$now"
+        )
+        lastSyncedResponseMood = app.personalityManager.activeResponseMood.value
+
+        if (!hasSpokenStartupGreetingForSession && !startupGreeting.isNullOrBlank()) {
+            hasSpokenStartupGreetingForSession = true
+            hasAutoGreetedThisSession = true
+            isPendingWakeGreeting = false
+            isStartupGreetingSpeaking = true
+            setConversationState(ConversationState.SPEAKING)
+            _liveAssistantResponse.value = startupGreeting
+            val ttsLang = when {
+                preferences.language.equals("Bengali", ignoreCase = true) -> "bn"
+                preferences.language.equals("English", ignoreCase = true) -> "en"
+                else -> "hi"
+            }
+            com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.speak(
+                context = applicationContext,
+                utteranceId = "myra_start_$now",
+                text = startupGreeting,
+                languageCode = ttsLang,
+                allowOverMusic = true,
+                respectDnd = false,
+                bypassBusyGuard = true,
+                onComplete = {
+                    isStartupGreetingSpeaking = false
+                    lastPlaybackEndTime = System.currentTimeMillis()
+                    serviceScope.launch(Dispatchers.Main) {
+                        if (_isSessionOn.value &&
+                            _conversationState.value == ConversationState.SPEAKING &&
+                            !isElevenLabsTurnInProgress &&
+                            audioPlayer?.isPlaying() != true
+                        ) {
+                            setConversationState(ConversationState.IDLE)
+                            if (currentTurnAssistantText.isEmpty()) {
+                                _liveAssistantResponse.value = ""
+                            }
+                        }
+                    }
+                }
+            )
+        }
 
         audioPlayer = AudioPlayer(
             onPlaybackStateChanged = { isPlaying ->
@@ -1061,7 +1122,15 @@ class JarvisConversationService : Service() {
                             val trimmed = textChunk.trim()
                             if (trimmed.isNotEmpty()) {
                                 com.jarvis.assistant.ai.HumanBehaviourEngine.analyzeUserUtterance(trimmed)
-                                (application as? JarvisApp)?.personalityManager?.onUserUtterance(trimmed, preferences.language)
+                                val pm = (application as? JarvisApp)?.personalityManager
+                                pm?.onUserUtterance(trimmed, preferences.language)
+                                val currentRespMood = pm?.activeResponseMood?.value
+                                if (currentRespMood != null && currentRespMood != lastSyncedResponseMood) {
+                                    lastSyncedResponseMood = currentRespMood
+                                    liveWebSocket?.sendSilentContextNote(
+                                        "[ACTIVE RESPONSE MOOD UPDATED -> ${currentRespMood.label}]: ${pm.moodAnalyzer.moodPromptDirective(currentRespMood)}"
+                                    )
+                                }
                                 serviceScope.launch(Dispatchers.IO) {
                                     app.jarvisBrainEngine.analyzeTurn(trimmed)
                                 }
@@ -1688,7 +1757,8 @@ class JarvisConversationService : Service() {
                 }
 
                 // Assistant is speaking / AudioTrack, ElevenLabs, or TTS is actively playing/synthesizing:
-                val isSpeakerActive = isElevenLabsTurnInProgress ||
+                val isSpeakerActive = isStartupGreetingSpeaking ||
+                        isElevenLabsTurnInProgress ||
                         (audioPlayer?.isPlaying() == true) ||
                         com.jarvis.assistant.companion.IndianFemaleVoiceSpeaker.isSpeaking() ||
                         (_conversationState.value == ConversationState.SPEAKING)
@@ -3841,6 +3911,10 @@ class JarvisConversationService : Service() {
         SpeechCoordinator.stopAll()
         SpeechCoordinator.resetDedup()
         com.jarvis.assistant.automation.agent.AgentTaskEngine.resetForSession()
+        (application as? JarvisApp)?.personalityManager?.deactivateSession()
+        hasSpokenStartupGreetingForSession = false
+        isStartupGreetingSpeaking = false
+        lastSyncedResponseMood = null
         _isSessionOn.value = false
         serviceScope.launch(Dispatchers.IO) {
             (application as? JarvisApp)?.nexusMemoryEngine?.clearSessionScopedMemories()
